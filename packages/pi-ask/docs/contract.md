@@ -175,7 +175,7 @@ This document defines the stable external behavior. It does not explain internal
 - in `mode: "elaborate"`, `answers` contains only committed answers; note-only entries move to `elaboration.items`
 - `continuation.strategy === "refine_only"` means the next ask should refine the current flow rather than restart it
 - `continuation.preservedAnswers` contains previously committed answers that should be kept as context and not re-asked
-- When the user elaborates on a note, the tool text includes clarification notes and preserved answers with their question IDs, option values, labels, and custom text when present. It asks the assistant to explain the notes in visible text before re-asking any affected question that still needs a choice.
+- Elaboration tool text and transcript output include preserved answers with their question IDs, values, labels, and custom text when present. If the user left clarification notes, the tool text asks the assistant to explain them in visible text before re-asking any affected question that still needs a choice.
 - `continuation.affectedQuestionIds` lists the only questions that should be revisited
 - `continuation.questionStates` marks each question as `answered`, `needs_clarification`, or `unanswered`
 - single-select answers still use arrays
@@ -210,7 +210,7 @@ This document defines the stable external behavior. It does not explain internal
 - tabbed multi-question flow
 - single-select, multi-select, and preview questions
 - optional warning-colored recommendation subtitles in standard and preview option lists without automatic selection
-- active question type changes via configurable `main.changeQuestionType` hotkey, default `t`; non-preview questions toggle `single <-> multi`; preview questions toggle `preview <-> multi`
+- active question type changes via the fixed `t` shortcut; non-preview questions toggle `single <-> multi`; preview questions toggle `preview <-> multi`
 - inline free-form answers for all question types
 - native pi-style `@` file path autocomplete inside free-form answer and note editors
 - question notes via `Shift+N`
@@ -225,44 +225,25 @@ This document defines the stable external behavior. It does not explain internal
 - `/answer:again` command to replay the latest `/answer`-extracted form on the current branch
 - `/ask:replay` command to replay the latest real `ask_user` form on the current branch
 - automatic recovery of the newest unresolved `ask_user` form on startup, resume, or fork
-- ask settings list with binary behaviour/notification toggles and a guarded reset-to-defaults action
-- `?` in the ask flow and `/ask-settings` in pi open the same lightweight ask settings overlay
-- settings attempt to persist immediately when changed: `Auto-submit when answered without notes`, `Confirm dismiss when dirty`, `Double-press review shortcuts`, `Notifications`, and `Show footer hints`; `Present single-select as multi-select` persists immediately when saving succeeds but applies only to new/replayed ask flows; save failures revert the setting and show a manual-edit message; resetting config to defaults requires pressing the reset action twice within a short confirmation window
-- `Keymaps` is a persisted, context-aware config section for global, main-flow, editor, note-editor, and settings-modal actions
-- the settings list shows the absolute config file path for customizing keymaps, notifications, and extraction settings
-- if the flow is already on the review tab, all questions are answered, and no notes exist, enabling auto-submit can complete the current ask flow immediately
 - elaborate results are phrased as direct follow-up instructions, for example: `User asked to elaborate on question "Which option would you like to select?" option "Option A" with note "why this one?"`
 
 ## Keyboard behavior
 
-Main flow:
+### Main flow
 
-- `global.settings` opens ask settings; default: `?`
-- `global.dismiss` dismisses the active ask surface; default: `Ctrl+C`
-- `main.nextTab` / `main.previousTab` move between tabs; defaults: `Tab`/`Right`, `Shift+Tab`/`Left`
-- `main.nextOption` / `main.previousOption` move between options or review actions; defaults: `Down`, `Up`
-- `main.confirm`, `main.cancel`, and `main.toggle` confirm, cancel, or toggle; defaults: `Enter`, `Esc`, `Space`
-- `main.changeQuestionType` changes the active question type (non-preview: `single <-> multi`; preview: `preview <-> multi`); default: `t`; destructive `multi -> single` changes require pressing the type hotkey again, with no timeout, and the pending confirmation clears on other navigation/actions
-- `main.optionNote` and `main.questionNote` open option/question notes; defaults: `n`, `Shift+N`
-- `1..9` is fixed and selects or toggles the matching option; on the review tab, `1`, `2`, and `3` trigger `Submit`, `Elaborate`, and `Cancel`
-- when `Double-press review shortcuts` is enabled, review-tab `1`, `2`, and `3` require the same key twice without a timeout, and the review screen shows an inline hint for the pending action
+- `Tab` or `Right` moves to the next tab, and `Shift+Tab` or `Left` moves to the previous tab.
+- `Down` and `Up` move between options or review actions.
+- `Enter` confirms, `Esc` cancels, `Ctrl+C` dismisses the form, and `Space` toggles the current option.
+- `t` changes the active question type. Regular questions toggle between `single` and `multi`. Preview questions toggle between `preview` and `multi`. A destructive multi-to-single change requires pressing `t` again. Other navigation or actions clear that pending confirmation.
+- `n` opens an option note and `Shift+N` opens a question note.
+- `1` through `9` select or toggle the matching option. On the review tab, `1`, `2`, and `3` trigger Submit, Elaborate, and Cancel. With `behaviour.doublePressReviewShortcuts` enabled, each review number needs a second press of the same key and the form shows an inline hint.
 
-Editing flow:
+### Editors
 
-- `editor.submit` submits the current custom-answer editor input and closes the editor; default: `Enter`
-- `noteEditor.save` saves the current note editor and keeps the ask flow open; default: `Enter`
-- `editor.close` / `noteEditor.close` save draft and close the editor; default: `Esc`
-- `global.dismiss` dismisses the entire flow immediately without saving the current editor draft when no dirty-dismiss confirmation is pending
-- `global.settings` opens ask settings when the editor is empty; otherwise the key is delegated to the editor as text/input
-- when editor has text, arrow keys and `Tab` stay in the editor so the cursor can move while typing
-- when editor is empty, editor-context `*WhenEmpty` navigation actions move options or tabs without requiring the editor close binding first
-- `@` remains a fixed file-reference affordance in editors
-
-Settings modal:
-
-- `settingsModal.close` closes settings; defaults: `Esc`, `Ctrl+C`, `?`
-- `settingsModal.nextOption` / `settingsModal.previousOption` move between settings; defaults: `Down`, `Up`
-- `settingsModal.toggle` toggles the highlighted setting and attempts to save immediately; if saving fails, the setting reverts and an error is shown; on the reset action, the same binding must be pressed twice within a short confirmation window; defaults: `Enter`, `Space`
+- `Enter` submits a custom answer or saves a note. `Esc` saves the draft and closes its editor.
+- `Ctrl+C` dismisses the form without saving the current editor text, subject to dirty-dismiss confirmation.
+- With text in the editor, arrows and `Tab` stay in the editor. An empty editor lets those keys navigate options and tabs.
+- `@` completes file references in either editor.
 
 Dirty dismiss:
 
@@ -283,32 +264,21 @@ The rich ask flow uses `ctx.ui.custom()` only in TUI mode. RPC mode never calls 
 - RPC does not add Skip or Cancel rows because the portable client's native Dismiss control already provides the skip behavior
 - `select` and `input` observe the tool abort signal; an actual tool abort returns `cancelled: true`
 
-RPC does not provide the tabbed same-screen form, native checkbox cards, repeated multi-select cards, notes, custom preview pane, question-type hotkeys, settings overlay, or final Submit/Elaborate review tab. RPC completion uses `mode: "submit"`. `/answer`, `/answer:again`, `/ask:replay`, and `/ask-settings` remain TUI-only.
+RPC does not provide the tabbed same-screen form, native checkbox cards, repeated multi-select cards, notes, custom preview pane, question-type hotkeys, or final Submit/Elaborate review tab. RPC completion uses `mode: "submit"`. `/answer`, `/answer:again`, and `/ask:replay` remain TUI-only.
 
 In print, JSON, other non-TUI modes, or RPC without portable UI availability, the tool returns a `Needs user input: ask_user requires interactive TUI mode.` message in `content` and a cancelled result in `details` instead of opening UI.
 
 The public tool schema requires question `id` and `prompt` plus option `value` and `label`, and restricts question `type` to `single`, `multi`, or `preview`, so malformed structural fields fail before execution. The tool still validates trimmed text, uniqueness, option counts, and preview requirements during execution and returns structured issues for those failures. Result rendering falls back to Pi's raw tool-error text when schema validation prevents execution.
 
-The ask flow subscribes to runtime settings updates while open. In practice, this means changing `Auto-submit when answered without notes`, `Confirm dismiss when dirty`, `Double-press review shortcuts`, `Notifications`, `Show footer hints`, resetting config to defaults, or reloading config-backed keymaps can affect the in-progress ask flow immediately instead of only future asks when the change is saved or otherwise applied in memory. Load-time migrations and invalid config handling do not rewrite, rename, or back up the config file; invalid files load defaults for the session and show a notice. `Present single-select as multi-select` is applied when an ask flow is created and does not rewrite question semantics for an already-open flow; use `main.changeQuestionType` for live per-question changes.
+## Configuration and 2.0 compatibility
+
+Each form reads behaviour and notification settings when it opens. A replay loads current settings as well. `/answer` reads its extraction settings when the command runs. Legacy files remain readable and valid fields keep their effect. See the [configuration guide](configuration.md) for defaults and file location.
+
+2.0 removes `/ask-settings`, the `?` overlay, live settings updates, automatic default-file creation, and the local `@geoqiao/pi-ask:*` event bridge. The loader accepts unversioned and older files and ignores `schemaVersion` and custom `keymaps`. Interactive tool calls continue through TUI or RPC.
 
 ## Notifications
 
 When enabled, pi-ask emits one best-effort external notification per TUI ask session after the ask UI opens and waits for input. RPC clients surface the portable dialogs directly. The default title is `pi ask`; the message is `Question waiting: <label or prompt>`. Channels run in configured order and failures never fail or cancel the ask flow.
-
-## Remote inter-extension events
-
-pi-ask exposes a local `pi.events` contract for trusted Pi extensions. It does not expose a network API and does not automate terminal keystrokes. Integrations that need programmatic submissions instead of the normal TUI or RPC portable-dialog flow can use a trusted in-process bridge extension that consumes these events.
-
-Channels:
-
-- `@geoqiao/pi-ask:started`
-- `@geoqiao/pi-ask:completed`
-- `@geoqiao/pi-ask:submit`
-- `@geoqiao/pi-ask:submit-result`
-
-Remote submissions must be explicit `{ kind: "answer" }` or `{ kind: "cancel" }` responses. Remote answers use question ids and normalized option values from the started event. pi-ask validates ids and values, recomputes labels/indices, and does not infer approval semantics from labels. The normal `ask_user` tool uses the portable-dialog fallback in RPC; the event bridge remains available for other trusted in-process integrations.
-
-See [`remote-events.md`](remote-events.md) for payload shapes, examples, and a local smoke test.
 
 ## Slash command replay/extraction
 
@@ -329,7 +299,6 @@ See [`remote-events.md`](remote-events.md) for payload shapes, examples, and a l
 - the recovery flow is detached from `session_start`, so an open form does not block other lifecycle handlers
 - because the interrupted `execute` promise no longer exists, submit sends the result with the same user-message semantics as replay commands
 - submit and cancel both append `ask:pending-dismissed`, which prevents another automatic reopen; `/ask:replay` still works
-- recovered flows emit remote lifecycle events with source `ask:resume`
 
 The non-interactive fallback message includes normalized pending questions and options so the caller can re-ask them manually. `details.questions` still contains normalized question metadata, while `details.answers` stays empty until a user responds.
 

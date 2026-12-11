@@ -1,10 +1,9 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { UI_DIMENSIONS } from "./constants/ui.ts";
-import { renderResultText } from "./result.ts";
-import { createInitialState } from "./state/create.ts";
-import { collectValidationIssues } from "./state/normalize.ts";
-import { summarizeResult, toAskResult } from "./state/result.ts";
+import { collectValidationIssues } from "./normalize.ts";
+import { renderResultText, summarizeResult, toAskResult } from "./result.ts";
+import { createInitialState } from "./state.ts";
 import type {
 	AskParams,
 	AskQuestionInput,

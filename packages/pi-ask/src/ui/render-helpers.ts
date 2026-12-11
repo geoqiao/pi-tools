@@ -1,10 +1,6 @@
+import { stripVTControlCharacters } from "node:util";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import type { AskConfig } from "../config/schema.ts";
-import {
-	type FooterKeymapContext,
-	renderFooterKeymaps,
-} from "../constants/keymaps.ts";
 import { NO_PREVIEW_TEXT } from "../constants/text.ts";
 import { UI_DIMENSIONS, UI_TEXT } from "../constants/ui.ts";
 import { clamp } from "../math.ts";
@@ -22,8 +18,6 @@ type ThemeColor =
 
 const EDITOR_BORDER_PATTERN = /^[┌┐└┘─]+$/;
 const EDITOR_SCROLL_BORDER_PATTERN = /^─── [↑↓] \d+ more ─*$/;
-const ANSI_CONTROL_SEQUENCE = "\u001b[";
-const ANSI_TERMINATOR = "m";
 
 export function pushWrappedText(
 	lines: string[],
@@ -43,21 +37,17 @@ export function pushWrappedText(
 			truncateToWidth(`${currentPrefix}${theme.fg(color, line)}`, width)
 		);
 	}
-	if (wrapped.length === 0) {
-		lines.push(truncateToWidth(prefix, width));
-	}
 }
 
-export function renderInputLine(
+function renderInputLine(
 	line: string,
 	availableWidth: number,
-	theme: Theme,
-	color: ThemeColor = "text"
+	theme: Theme
 ): string {
 	const innerWidth = Math.max(4, availableWidth - 2);
 	const truncated = truncateToWidth(line, innerWidth);
 	const padding = " ".repeat(Math.max(0, innerWidth - visibleWidth(truncated)));
-	return theme.bg("selectedBg", ` ${theme.fg(color, truncated)}${padding} `);
+	return theme.bg("selectedBg", ` ${theme.fg("muted", truncated)}${padding} `);
 }
 
 export function renderEditorBlock(args: {
@@ -68,8 +58,6 @@ export function renderEditorBlock(args: {
 	indent: string;
 	availableWidth: number;
 	placeholder?: string;
-	placeholderColor?: ThemeColor;
-	contentColor?: ThemeColor;
 	isEmpty?: boolean;
 }) {
 	const {
@@ -80,7 +68,6 @@ export function renderEditorBlock(args: {
 		indent,
 		availableWidth,
 		placeholder,
-		placeholderColor = "muted",
 		isEmpty = false,
 	} = args;
 	const innerLines = getEditorContentLines(editorLines);
@@ -88,12 +75,7 @@ export function renderEditorBlock(args: {
 	if (isEmpty && placeholder) {
 		lines.push(
 			truncateToWidth(
-				`${indent}${renderInputLine(
-					placeholder,
-					availableWidth,
-					theme,
-					placeholderColor
-				)}`,
+				`${indent}${renderInputLine(placeholder, availableWidth, theme)}`,
 				width
 			)
 		);
@@ -104,51 +86,6 @@ export function renderEditorBlock(args: {
 		lines.push(
 			truncateToWidth(
 				`${indent}${renderEditorLine(editorLine, availableWidth, theme)}`,
-				width
-			)
-		);
-	}
-}
-
-export function renderLabeledEditorBlock(args: {
-	lines: string[];
-	label: string;
-	editorLines: string[];
-	width: number;
-	theme: Theme;
-	indent: string;
-	availableWidth: number;
-	placeholder?: string;
-	placeholderColor?: ThemeColor;
-	isEmpty?: boolean;
-}) {
-	const {
-		lines,
-		label,
-		editorLines,
-		width,
-		theme,
-		indent,
-		availableWidth,
-		placeholder,
-		placeholderColor = "muted",
-		isEmpty = false,
-	} = args;
-	const contentLines = getEditorContentLines(editorLines);
-	const labelText = theme.fg("accent", label);
-	const contentIndent = `${indent}${" ".repeat(visibleWidth(label) + 1)}`;
-	const editorWidth = Math.max(4, availableWidth - visibleWidth(label) - 1);
-	const firstLine =
-		isEmpty && placeholder
-			? renderInputLine(placeholder, editorWidth, theme, placeholderColor)
-			: renderEditorLine(contentLines[0] ?? "", editorWidth, theme);
-
-	lines.push(truncateToWidth(`${indent}${labelText} ${firstLine}`, width));
-
-	for (const editorLine of contentLines.slice(1)) {
-		lines.push(
-			truncateToWidth(
-				`${contentIndent}${renderEditorLine(editorLine, availableWidth, theme)}`,
 				width
 			)
 		);
@@ -170,36 +107,11 @@ function getEditorContentLines(editorLines: string[]): string[] {
 }
 
 function isEditorBorderLine(line: string): boolean {
-	const plainText = stripAnsiColorCodes(line).trim();
-	if (plainText.length === 0) {
-		return false;
-	}
-
+	const plainText = stripVTControlCharacters(line).trim();
 	return (
 		EDITOR_BORDER_PATTERN.test(plainText) ||
 		EDITOR_SCROLL_BORDER_PATTERN.test(plainText)
 	);
-}
-
-function stripAnsiColorCodes(text: string): string {
-	let result = text;
-	while (true) {
-		const start = result.indexOf(ANSI_CONTROL_SEQUENCE);
-		if (start === -1) {
-			return result;
-		}
-
-		const end = result.indexOf(
-			ANSI_TERMINATOR,
-			start + ANSI_CONTROL_SEQUENCE.length
-		);
-		if (end === -1) {
-			return result;
-		}
-
-		result =
-			result.slice(0, start) + result.slice(end + ANSI_TERMINATOR.length);
-	}
 }
 
 function renderEditorLine(
@@ -236,7 +148,7 @@ function renderPersistentBackground(
 	return `${prefix} ${reopenedText} ${suffix}`;
 }
 
-export function renderBox(
+function renderBox(
 	content: Array<{ text: string; color: ThemeColor }>,
 	width: number,
 	theme: Theme
@@ -343,19 +255,6 @@ export function measurePreviewLeftWidth(
 	);
 }
 
-export function getSavedNotePrefixes(
-	theme: Theme,
-	args: { indent: string; label?: string }
-) {
-	const title = args.label
-		? `${args.label} ${UI_TEXT.questionNoteTitle}`
-		: UI_TEXT.questionNoteTitle;
-	return {
-		prefix: `${args.indent}${theme.fg("syntaxString", title)} `,
-		continuationPrefix: `${args.indent}${" ".repeat(visibleWidth(title) + 1)}`,
-	};
-}
-
 export function pushSavedNote(args: {
 	lines: string[];
 	note: string;
@@ -365,10 +264,11 @@ export function pushSavedNote(args: {
 	label?: string;
 }) {
 	const { lines, note, width, theme, indent, label } = args;
-	const { prefix, continuationPrefix } = getSavedNotePrefixes(theme, {
-		indent,
-		label,
-	});
+	const title = label
+		? `${label} ${UI_TEXT.questionNoteTitle}`
+		: UI_TEXT.questionNoteTitle;
+	const prefix = `${indent + theme.fg("syntaxString", title)} `;
+	const continuationPrefix = indent + " ".repeat(visibleWidth(title) + 1);
 	pushWrappedText(
 		lines,
 		note,
@@ -378,13 +278,6 @@ export function pushSavedNote(args: {
 		prefix,
 		continuationPrefix
 	);
-}
-
-export function renderFooterText(
-	config: AskConfig,
-	mode: FooterKeymapContext
-): string {
-	return renderFooterKeymaps(config, mode);
 }
 
 function padToVisibleWidth(text: string, width: number): string {

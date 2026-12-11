@@ -9,9 +9,9 @@ import {
 } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Value } from "typebox/value";
-import type { AskConfig } from "./config/schema.ts";
+import type { AskConfig } from "./config.ts";
+import { collectValidationIssues } from "./normalize.ts";
 import { AnswerExtractionParamsSchema } from "./schema.ts";
-import { collectValidationIssues } from "./state/normalize.ts";
 import type { AskParams } from "./types.ts";
 
 const ANSWER_EXTRACTION_TOOL_NAME = "ask_user";

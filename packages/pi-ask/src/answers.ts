@@ -3,7 +3,7 @@ import type {
 	AskResultAnswer,
 	AskSelectedOption,
 	AskStateAnswer,
-} from "../types.ts";
+} from "./types.ts";
 
 export interface ExtraOptionNote {
 	label: string;
@@ -12,16 +12,6 @@ export interface ExtraOptionNote {
 
 export function emptyAnswer(): AskStateAnswer {
 	return { selected: [] };
-}
-
-export function cloneAnswer(answer: AskStateAnswer): AskStateAnswer {
-	return {
-		selected: answer.selected.map(cloneSelection),
-		customSelected: answer.customSelected,
-		customText: answer.customText,
-		note: answer.note,
-		optionNotes: answer.optionNotes ? { ...answer.optionNotes } : undefined,
-	};
 }
 
 export function cloneResultAnswer(answer: AskResultAnswer): AskResultAnswer {
@@ -40,22 +30,10 @@ export function toggleSelection(
 	option: AskDisplayOption,
 	index: number
 ): AskStateAnswer {
-	const next = cloneAnswer(answer);
-	const selectedIndex = next.selected.findIndex(
-		(selection) => selection.value === option.value
-	);
-
-	if (selectedIndex >= 0) {
-		next.selected.splice(selectedIndex, 1);
-		return next;
-	}
-
-	next.selected.push({
-		value: option.value,
-		label: option.label,
-		index: index + 1,
-	});
-	return next;
+	const selected = isOptionSelected(answer, option.value)
+		? answer.selected.filter((selection) => selection.value !== option.value)
+		: [...answer.selected, selectOption(option, index)];
+	return { ...answer, selected };
 }
 
 export function setSingleSelection(
@@ -64,17 +42,17 @@ export function setSingleSelection(
 	index: number
 ): AskStateAnswer {
 	return {
-		...emptyAnswer(),
 		note: answer.note,
-		optionNotes: answer.optionNotes ? { ...answer.optionNotes } : undefined,
-		selected: [
-			{
-				value: option.value,
-				label: option.label,
-				index: index + 1,
-			},
-		],
+		optionNotes: answer.optionNotes,
+		selected: [selectOption(option, index)],
 	};
+}
+
+function selectOption(
+	option: AskDisplayOption,
+	index: number
+): AskSelectedOption {
+	return { value: option.value, label: option.label, index: index + 1 };
 }
 
 export function saveCustomText(
@@ -82,41 +60,27 @@ export function saveCustomText(
 	rawValue: string,
 	mode: "single" | "multi"
 ): AskStateAnswer {
-	const trimmed = rawValue.trim();
-	const next = cloneAnswer(answer);
-	if (mode === "single") {
-		next.selected = [];
-	}
-	if (!trimmed) {
-		next.customSelected = undefined;
-		next.customText = undefined;
-		return next;
-	}
-	next.customSelected = true;
-	next.customText = rawValue;
-	return next;
+	const hasText = Boolean(rawValue.trim());
+	return {
+		...answer,
+		selected: mode === "single" ? [] : answer.selected,
+		customSelected: hasText || undefined,
+		customText: hasText ? rawValue : undefined,
+	};
 }
 
 export function setCustomSelected(
 	answer: AskStateAnswer,
 	selected: boolean
 ): AskStateAnswer {
-	const next = cloneAnswer(answer);
-	next.customSelected = selected || undefined;
-	return next;
+	return { ...answer, customSelected: selected || undefined };
 }
 
 export function saveQuestionNote(
 	answer: AskStateAnswer,
 	rawValue: string
 ): AskStateAnswer {
-	const next = cloneAnswer(answer);
-	if (rawValue.trim()) {
-		next.note = rawValue;
-		return next;
-	}
-	next.note = undefined;
-	return next;
+	return { ...answer, note: rawValue.trim() ? rawValue : undefined };
 }
 
 export function saveOptionNote(
@@ -124,16 +88,14 @@ export function saveOptionNote(
 	optionValue: string,
 	rawValue: string
 ): AskStateAnswer {
-	const next = cloneAnswer(answer);
-	const optionNotes = { ...(next.optionNotes ?? {}) };
-	if (rawValue.trim()) {
-		optionNotes[optionValue] = rawValue;
-	} else {
+	const optionNotes = { ...answer.optionNotes, [optionValue]: rawValue };
+	if (!rawValue.trim()) {
 		delete optionNotes[optionValue];
 	}
-	next.optionNotes =
-		Object.keys(optionNotes).length > 0 ? optionNotes : undefined;
-	return next;
+	return {
+		...answer,
+		optionNotes: Object.keys(optionNotes).length > 0 ? optionNotes : undefined,
+	};
 }
 
 export function isAnswerEmpty(answer: AskStateAnswer): boolean {
@@ -246,8 +208,4 @@ export function getExtraOptionNotes(args: {
 			return option ? { label: option.label, note } : undefined;
 		})
 		.filter((entry): entry is ExtraOptionNote => Boolean(entry));
-}
-
-function cloneSelection(selection: AskSelectedOption): AskSelectedOption {
-	return { ...selection };
 }

@@ -1,104 +1,66 @@
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Editor, type EditorTheme } from "@earendil-works/pi-tui";
-import type { AskConfig } from "../config/schema.ts";
-import { getAskConfigStore } from "../config/store.ts";
+import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
+import { Editor, type EditorTheme, type TUI } from "@earendil-works/pi-tui";
+import {
+	type AskConfig,
+	type AskConfigLoad,
+	loadAskConfig,
+} from "../config.ts";
+import { getInputCommand } from "../constants/keymaps.ts";
 import {
 	createQuestionWaitingNotification,
 	notifyQuestionWaiting,
 } from "../notifications.ts";
-import {
-	applyRemoteAskResponse,
-	type RemoteAskFlowHandle,
-	type RemoteAskResponse,
-	type RemoteAskRuntime,
-	type RemoteAskSource,
-	type RemoteAskSubmitResolution,
-} from "../remote-ask.ts";
-import { createInitialState } from "../state/create.ts";
-import {
-	getEditorDraft,
-	saveEditorDraft,
-	submitEditorDraft,
-	syncStateToSelection,
-} from "../state/editor.ts";
-import { cycleCurrentQuestionType } from "../state/question-type.ts";
-import { toAskResult } from "../state/result.ts";
-import {
-	getCurrentOption,
-	getCurrentQuestion,
-	isSubmitTab,
-} from "../state/selectors.ts";
+import { toAskResult } from "../result.ts";
 import {
 	applyNumberShortcut,
 	cancelFlow,
 	confirmCurrentSelection,
+	createInitialState,
+	cycleCurrentQuestionType,
 	dismissFlow,
 	enterOptionNoteMode,
 	enterQuestionNoteMode,
+	getCurrentOption,
+	getCurrentQuestion,
+	getEditorDraft,
+	isSubmitTab,
 	moveOption,
 	moveTab,
+	saveEditorDraft,
+	syncStateToSelection,
 	toggleCurrentMultiOption,
-} from "../state/transitions.ts";
-import { isEditingView } from "../state/view.ts";
+} from "../state.ts";
 import type { AskParams, AskResult, AskState } from "../types.ts";
 import { maybeAutoSubmitState } from "./auto-submit.ts";
 import { createAskAutocompleteProvider } from "./autocomplete.ts";
 import {
 	DIRTY_DISMISS_NOTICE,
 	shouldConfirmDirtyDismiss,
-	shouldDiscardAfterConfirmation,
 } from "./dismiss-guard.ts";
-import type { AskInputCommand } from "./input.ts";
-import { getInputCommand } from "./input.ts";
 import { renderAskScreen } from "./render.ts";
 import {
 	getReviewShortcutHint,
 	resolveReviewShortcutDoublePress,
 } from "./review-shortcuts.ts";
-import { showAskSettings } from "./show-settings.ts";
 
-type CustomCallback = Parameters<ExtensionContext["ui"]["custom"]>[0];
-type CustomCallbackArgs = CustomCallback extends (...args: infer T) => unknown
-	? T
-	: never;
-type Tui = CustomCallbackArgs[0];
-type Theme = CustomCallbackArgs[1];
-type Keybindings = CustomCallbackArgs[2];
-type Done = (result: AskResult) => void;
 interface AskFlowOptions {
 	allowFreeform?: boolean;
 	presentSingleAsMulti?: boolean;
-	remote?: {
-		runtime: RemoteAskRuntime;
-		source: RemoteAskSource;
-		toolCallId?: string;
-	};
+	settings?: AskConfigLoad;
 }
-
-type AskFlowParams = AskParams &
-	Pick<ExtensionContext, "cwd"> & {
-		config: AskConfig;
-		configNotice?: string;
-		ctx: ExtensionContext;
-		flowOptions: AskFlowOptions;
-	};
 
 interface AskFlowController {
 	config: AskConfig;
 	configNotice?: string;
-	ctx: ExtensionContext;
 	dismissNotice?: string;
-	done: Done;
+	done: (result: AskResult) => void;
 	editor: Editor;
+	pendingDismiss?: "cancel" | "dismiss";
 	pendingQuestionTypeChangeQuestionId?: string;
 	pendingReviewShortcutActionIndex?: number;
-	remoteFlow?: RemoteAskFlowHandle;
-	settingsOpen: boolean;
 	state: AskState;
-	suppressAutoInputForSelection: boolean;
 	theme: Theme;
-	tui: Tui;
-	unsubscribeConfig: () => void;
+	tui: TUI;
 }
 
 export async function runAskFlow(
@@ -106,76 +68,41 @@ export async function runAskFlow(
 	params: AskParams,
 	options: AskFlowOptions = {}
 ): Promise<AskResult> {
-	const store = getAskConfigStore();
-	const { config, notice } = await store.ensureLoaded();
-	const flowOptions = {
-		...options,
+	const { config, notice } = options.settings ?? (await loadAskConfig());
+	const state = createInitialState(params, {
+		allowFreeform: options.allowFreeform,
 		presentSingleAsMulti:
 			options.presentSingleAsMulti ?? config.behaviour.presentSingleAsMulti,
-	};
+	});
 	if (ctx.mode !== "tui") {
-		return {
-			...toAskResult(createInitialState(params, flowOptions)),
-			cancelled: true,
-		};
+		return { ...toAskResult(state), cancelled: true };
 	}
-	return ctx.ui.custom<AskResult>((...args) =>
-		createAskFlowController(args, {
-			...params,
+	return ctx.ui.custom<AskResult>((tui, theme, _keybindings, done) =>
+		createAskFlowController({
 			config,
-			configNotice: notice?.text,
-			cwd: ctx.cwd,
-			ctx,
-			flowOptions,
+			configNotice: notice,
+			done,
+			editor: createEditor(tui, theme, ctx.cwd),
+			state: syncStateToSelection(state),
+			theme,
+			tui,
 		})
 	);
 }
 
-function createAskFlowController(
-	[tui, theme, _keybindings, done]: [
-		Tui,
-		Theme,
-		Keybindings,
-		(result: AskResult) => void,
-	],
-	params: AskFlowParams
-) {
-	const controller: AskFlowController = {
-		config: params.config,
-		configNotice: params.configNotice,
-		ctx: params.ctx,
-		dismissNotice: undefined,
-		done,
-		editor: createEditor(tui, theme, params.cwd),
-		settingsOpen: false,
-		state: createInitialState(params, params.flowOptions),
-		suppressAutoInputForSelection: false,
-		pendingQuestionTypeChangeQuestionId: undefined,
-		pendingReviewShortcutActionIndex: undefined,
-		theme,
-		tui,
-		unsubscribeConfig: () => {
-			// replaced immediately after controller creation
-		},
+function createAskFlowController(controller: AskFlowController) {
+	controller.editor.onSubmit = (value) => {
+		commitState(controller, saveEditorDraft(controller.state, value, true));
 	};
-
-	controller.unsubscribeConfig = getAskConfigStore().subscribe((config) => {
-		controller.config = config;
-		controller.configNotice = undefined;
-		controller.state = maybeAutoSubmitState(
-			controller.state,
-			controller.config
-		);
-		refresh(controller);
-		maybeFinish(controller);
-	});
-
-	controller.editor.onSubmit = (value) => submitEditor(controller, value);
-	controller.remoteFlow = startRemoteFlow(controller, params);
-	syncSelection(controller);
-	notifyCurrentQuestion(controller).catch(() => {
-		// Notification failures are best-effort and must not affect the ask flow.
-	});
+	const question = getCurrentQuestion(controller.state);
+	if (question) {
+		notifyQuestionWaiting(
+			controller.config,
+			createQuestionWaitingNotification(question)
+		).catch(() => {
+			// Notification failures are best-effort.
+		});
+	}
 
 	return {
 		get focused() {
@@ -191,10 +118,6 @@ function createAskFlowController(
 		handleInput(data: string) {
 			handleControllerInput(controller, data);
 		},
-		dispose() {
-			controller.remoteFlow?.dispose();
-			controller.unsubscribeConfig();
-		},
 	};
 }
 
@@ -202,321 +125,210 @@ function renderController(
 	controller: AskFlowController,
 	width: number
 ): string[] {
+	const {
+		config,
+		editor,
+		state,
+		theme,
+		dismissNotice,
+		configNotice,
+		pendingReviewShortcutActionIndex,
+	} = controller;
 	return renderAskScreen({
-		config: controller.config,
-		editor: controller.editor,
-		footerNotice: getFooterNotice(controller),
-		reviewShortcutHint: getActiveReviewShortcutHint(controller),
-		state: controller.state,
-		theme: controller.theme,
+		config,
+		editor,
+		footerNotice: dismissNotice ?? configNotice,
+		reviewShortcutHint: usesDoublePressReview(controller)
+			? getReviewShortcutHint(pendingReviewShortcutActionIndex)
+			: undefined,
+		state,
+		theme,
 		width,
 	});
 }
 
 function handleControllerInput(controller: AskFlowController, data: string) {
-	controller.editor.disableSubmit = !isNativeEditorSubmitEnabled(controller);
-	const command = getInputCommand(
-		controller.state,
-		controller.config,
-		data,
-		isEditingView(controller.state) ? controller.editor.getText() : ""
-	);
-	if (isEditingView(controller.state)) {
-		handleEditingCommand(controller, command, data);
-		return;
+	const { state, editor } = controller;
+	const command = getInputCommand(state, data, editor.getText());
+	switch (command.kind) {
+		case "ignore":
+			return;
+		case "delegateToEditor":
+			editor.handleInput(data);
+			controller.tui.requestRender();
+			return;
+		case "editClose":
+			controller.state = saveEditorDraft(state, editor.getText());
+			editor.setText("");
+			controller.tui.requestRender();
+			return;
+		case "editMoveTab":
+			commitState(
+				controller,
+				moveTab(saveEditorDraft(state, editor.getText()), command.delta)
+			);
+			return;
+		case "editMoveOption":
+			commitState(
+				controller,
+				moveOption(saveEditorDraft(state, editor.getText()), command.delta)
+			);
+			return;
+		default:
+			handleNavigation(controller, command);
 	}
-	handleNavigationCommand(controller, command);
 }
 
-function isNativeEditorSubmitEnabled(controller: AskFlowController): boolean {
-	if (controller.state.view.kind === "input") {
-		return controller.config.keymaps.editor.submit.includes("enter");
+type NavigationCommand = Exclude<
+	ReturnType<typeof getInputCommand>,
+	{
+		kind:
+			| "ignore"
+			| "delegateToEditor"
+			| "editClose"
+			| "editMoveTab"
+			| "editMoveOption";
 	}
-	if (controller.state.view.kind === "note") {
-		return controller.config.keymaps.noteEditor.save.includes("enter");
-	}
-	return true;
-}
+>;
 
-function handleEditingCommand(
+function handleNavigation(
 	controller: AskFlowController,
-	command: AskInputCommand,
-	data: string
+	command: NavigationCommand
 ) {
-	if (command.kind === "dismiss") {
-		handleExitFlow(controller, dismissFlow(controller.state));
+	const { state } = controller;
+	if (command.kind !== "changeQuestionType") {
+		controller.pendingQuestionTypeChangeQuestionId = undefined;
+	}
+	if (
+		command.kind === "numberShortcut" &&
+		handleReviewShortcutNumber(controller, command.digit)
+	) {
 		return;
 	}
-	if (command.kind === "showSettings") {
-		showSettingsModal(controller);
-		return;
-	}
-	if (command.kind === "editMoveTab") {
-		commitSavedEditorNavigation(controller, moveTab, command.delta);
-		return;
-	}
-	if (command.kind === "editMoveOption") {
-		commitSavedEditorNavigation(controller, moveOption, command.delta);
-		return;
-	}
-	if (command.kind === "editClose") {
-		closeEditor(controller);
-		return;
-	}
-	if (command.kind === "editSubmit") {
-		submitEditor(controller, controller.editor.getText());
-		return;
-	}
-	if (command.kind === "delegateToEditor") {
-		controller.editor.handleInput(data);
-		refresh(controller);
-	}
-}
-
-function handleNavigationCommand(
-	controller: AskFlowController,
-	command: AskInputCommand
-) {
+	controller.pendingReviewShortcutActionIndex = undefined;
 	switch (command.kind) {
 		case "moveTab":
-			clearReviewShortcutPending(controller);
-			clearQuestionTypeChangePending(controller);
-			commitState(controller, moveTab(controller.state, command.delta));
+			commitState(controller, moveTab(state, command.delta));
 			return;
 		case "moveOption":
-			clearReviewShortcutPending(controller);
-			clearQuestionTypeChangePending(controller);
-			commitState(controller, moveOption(controller.state, command.delta));
+			commitState(controller, moveOption(state, command.delta));
 			return;
 		case "toggleMulti":
-			clearReviewShortcutPending(controller);
-			clearQuestionTypeChangePending(controller);
-			handleToggleCurrentOption(controller);
+			if (getCurrentQuestion(state)) {
+				commitState(controller, toggleCurrentMultiOption(state));
+			}
 			return;
 		case "changeQuestionType":
-			clearReviewShortcutPending(controller);
 			handleChangeQuestionType(controller);
 			return;
 		case "openQuestionNote":
-			clearQuestionTypeChangePending(controller);
-			openQuestionNote(controller);
-			return;
 		case "openOptionNote":
-			clearQuestionTypeChangePending(controller);
-			openOptionNote(controller);
+			openNote(controller, command.kind);
 			return;
 		case "confirm":
-			clearReviewShortcutPending(controller);
-			clearQuestionTypeChangePending(controller);
-			commitState(controller, confirmCurrentSelection(controller.state), {
-				finish: true,
-			});
+			commitState(controller, confirmCurrentSelection(state));
 			return;
 		case "cancel":
-			clearReviewShortcutPending(controller);
-			clearQuestionTypeChangePending(controller);
-			handleExitFlow(controller, cancelFlow(controller.state));
+		case "dismiss":
+			handleExitFlow(controller, command.kind);
 			return;
 		case "numberShortcut":
-			if (handleReviewShortcutNumber(controller, command.digit)) {
-				return;
-			}
-			clearReviewShortcutPending(controller);
-			clearQuestionTypeChangePending(controller);
-			commitState(
-				controller,
-				applyNumberShortcut(controller.state, command.digit)
-			);
-			return;
-		case "dismiss":
-			clearReviewShortcutPending(controller);
-			clearQuestionTypeChangePending(controller);
-			handleExitFlow(controller, dismissFlow(controller.state));
-			return;
-		case "showSettings":
-			showSettingsModal(controller);
-			return;
-		case "ignore":
-		case "editMoveTab":
-		case "editMoveOption":
-		case "editClose":
-		case "editSubmit":
-		case "delegateToEditor":
+			commitState(controller, applyNumberShortcut(state, command.digit));
 			return;
 		default:
 			return;
 	}
 }
 
-function handleToggleCurrentOption(controller: AskFlowController) {
-	const question = getCurrentQuestion(controller.state);
-	if (!question) {
-		return;
-	}
-	commitState(controller, toggleCurrentMultiOption(controller.state));
-}
-
 function handleChangeQuestionType(controller: AskFlowController) {
 	const question = getCurrentQuestion(controller.state);
-	if (!question || isSubmitTab(controller.state)) {
+	if (!question) {
 		return;
 	}
 	const confirmed =
 		controller.pendingQuestionTypeChangeQuestionId === question.id;
 	const result = cycleCurrentQuestionType(controller.state, { confirmed });
+	controller.pendingDismiss = undefined;
 	controller.dismissNotice = result.notice;
 	if (result.needsConfirmation) {
 		controller.pendingQuestionTypeChangeQuestionId = question.id;
-		refresh(controller);
+		controller.tui.requestRender();
 		return;
 	}
-	clearQuestionTypeChangePending(controller);
-	commitState(controller, result.state, { finish: true });
-}
-
-function openQuestionNote(controller: AskFlowController) {
-	const question = getCurrentQuestion(controller.state);
-	if (!question || isSubmitTab(controller.state)) {
-		return;
-	}
-	commitState(
-		controller,
-		enterQuestionNoteMode(controller.state, question.id),
-		{
-			syncSelection: false,
-		}
-	);
-}
-
-function openOptionNote(controller: AskFlowController) {
-	const question = getCurrentQuestion(controller.state);
-	const option = getCurrentOption(controller.state);
-	if (
-		!(question && option) ||
-		option.isCustomOption ||
-		isSubmitTab(controller.state)
-	) {
-		return;
-	}
-	commitState(
-		controller,
-		enterOptionNoteMode(controller.state, question.id, option.value),
-		{ syncSelection: false }
-	);
-}
-
-function commitState(
-	controller: AskFlowController,
-	nextState: AskState,
-	options: { finish?: boolean; syncSelection?: boolean } = {}
-) {
-	if (nextState.activeTabIndex !== controller.state.activeTabIndex) {
-		clearFooterNotices(controller);
-	}
-	controller.suppressAutoInputForSelection = false;
-	controller.state = nextState;
-	if (options.syncSelection !== false) {
-		syncSelection(controller);
-	}
-	controller.state = maybeAutoSubmitState(controller.state, controller.config);
-	hydrateEditor(controller);
-	refresh(controller);
-	if (options.finish) {
-		maybeFinish(controller);
-	}
-}
-
-function submitEditor(controller: AskFlowController, value: string) {
-	controller.suppressAutoInputForSelection = false;
-	const nextState = submitEditorDraft(controller.state, value);
-	if (nextState.activeTabIndex !== controller.state.activeTabIndex) {
-		clearFooterNotices(controller);
-	}
-	controller.state = nextState;
-	syncSelection(controller);
-	controller.state = maybeAutoSubmitState(controller.state, controller.config);
-	hydrateEditor(controller);
-	refresh(controller);
-	maybeFinish(controller);
-}
-
-function commitSavedEditorNavigation(
-	controller: AskFlowController,
-	navigate: (state: AskState, delta: 1 | -1) => AskState,
-	delta: 1 | -1
-) {
-	commitState(controller, navigate(saveEditorState(controller), delta));
-}
-
-function closeEditor(controller: AskFlowController) {
-	const nextState = saveEditorState(controller);
-	controller.suppressAutoInputForSelection = nextState.view.kind !== "input";
-	controller.state = nextState;
-	refresh(controller);
-}
-
-function handleExitFlow(controller: AskFlowController, nextState: AskState) {
-	if (!shouldRequestDismissConfirmation(controller)) {
-		commitState(controller, nextState, { finish: true });
-		return;
-	}
-	if (shouldDiscardAfterConfirmation(!!controller.dismissNotice)) {
-		commitState(controller, nextState, { finish: true });
-		return;
-	}
-	controller.dismissNotice = DIRTY_DISMISS_NOTICE;
-	refresh(controller);
-}
-
-function shouldRequestDismissConfirmation(
-	controller: AskFlowController
-): boolean {
-	return shouldConfirmDirtyDismiss({
-		config: controller.config,
-		state: controller.state,
-		editingText: isEditingView(controller.state)
-			? controller.editor.getText()
-			: "",
-	});
-}
-
-function clearFooterNotices(controller: AskFlowController) {
-	controller.configNotice = undefined;
-	controller.dismissNotice = undefined;
-}
-
-function clearReviewShortcutPending(controller: AskFlowController) {
-	controller.pendingReviewShortcutActionIndex = undefined;
-}
-
-function clearQuestionTypeChangePending(controller: AskFlowController) {
 	controller.pendingQuestionTypeChangeQuestionId = undefined;
+	commitState(controller, result.state);
 }
 
-function getActiveReviewShortcutHint(
-	controller: AskFlowController
-): string | undefined {
-	if (
-		!(
-			isSubmitTab(controller.state) &&
-			controller.config.behaviour.doublePressReviewShortcuts
-		)
-	) {
+function openNote(
+	controller: AskFlowController,
+	kind: "openQuestionNote" | "openOptionNote"
+) {
+	const { state } = controller;
+	const question = getCurrentQuestion(state);
+	if (!question) {
 		return;
 	}
-	return getReviewShortcutHint(controller.pendingReviewShortcutActionIndex);
+	if (kind === "openQuestionNote") {
+		commitState(controller, enterQuestionNoteMode(state, question.id));
+		return;
+	}
+	const option = getCurrentOption(state);
+	if (option && !option.isCustomOption) {
+		commitState(
+			controller,
+			enterOptionNoteMode(state, question.id, option.value)
+		);
+	}
+}
+
+function commitState(controller: AskFlowController, nextState: AskState) {
+	if (nextState.activeTabIndex !== controller.state.activeTabIndex) {
+		controller.configNotice = undefined;
+		controller.dismissNotice = undefined;
+		controller.pendingDismiss = undefined;
+	}
+	const state = maybeAutoSubmitState(
+		syncStateToSelection(nextState),
+		controller.config
+	);
+	controller.state = state;
+	if (state.completed) {
+		controller.done(toAskResult(state));
+		return;
+	}
+	controller.editor.setText(getEditorDraft(state));
+	controller.tui.requestRender();
+}
+
+function handleExitFlow(
+	controller: AskFlowController,
+	kind: "cancel" | "dismiss"
+) {
+	const { config, editor, pendingDismiss, state } = controller;
+	if (
+		pendingDismiss !== kind &&
+		shouldConfirmDirtyDismiss({ config, state, editingText: editor.getText() })
+	) {
+		controller.pendingDismiss = kind;
+		controller.dismissNotice = DIRTY_DISMISS_NOTICE;
+		controller.tui.requestRender();
+		return;
+	}
+	commitState(
+		controller,
+		kind === "dismiss" ? dismissFlow(state) : cancelFlow(state)
+	);
+}
+
+function usesDoublePressReview({ state, config }: AskFlowController): boolean {
+	return isSubmitTab(state) && config.behaviour.doublePressReviewShortcuts;
 }
 
 function handleReviewShortcutNumber(
 	controller: AskFlowController,
 	digit: number
 ): boolean {
-	if (
-		!(
-			isSubmitTab(controller.state) &&
-			controller.config.behaviour.doublePressReviewShortcuts
-		)
-	) {
+	if (!usesDoublePressReview(controller)) {
 		return false;
 	}
 
@@ -535,97 +347,11 @@ function handleReviewShortcutNumber(
 				...controller.state,
 				activeSubmitActionIndex: resolution.actionIndex,
 			};
-	commitState(controller, nextState, { finish: resolution.confirmed });
+	commitState(controller, nextState);
 	return true;
 }
 
-function getFooterNotice(controller: AskFlowController): string | undefined {
-	return controller.dismissNotice ?? controller.configNotice;
-}
-
-function showSettingsModal(controller: AskFlowController) {
-	if (controller.settingsOpen) {
-		return;
-	}
-	controller.settingsOpen = true;
-	showAskSettings(controller.ctx).finally(() => {
-		controller.settingsOpen = false;
-		refresh(controller);
-	});
-}
-
-function refresh(controller: AskFlowController) {
-	controller.tui.requestRender();
-}
-
-async function notifyCurrentQuestion(
-	controller: AskFlowController
-): Promise<void> {
-	const question = getCurrentQuestion(controller.state);
-	if (!question) {
-		return;
-	}
-	await notifyQuestionWaiting(
-		controller.config,
-		createQuestionWaitingNotification(question)
-	);
-}
-
-function maybeFinish(controller: AskFlowController) {
-	if (controller.state.completed) {
-		const result = toAskResult(controller.state);
-		controller.remoteFlow?.complete(result);
-		controller.done(result);
-	}
-}
-
-function startRemoteFlow(
-	controller: AskFlowController,
-	params: AskFlowParams
-): RemoteAskFlowHandle | undefined {
-	const remote = params.flowOptions.remote;
-	if (!remote) {
-		return;
-	}
-	return remote.runtime.startFlow({
-		source: remote.source,
-		toolCallId: remote.toolCallId,
-		title: controller.state.title,
-		questions: controller.state.questions,
-		onSubmit: (response) => submitRemoteResponse(controller, response),
-	});
-}
-
-function submitRemoteResponse(
-	controller: AskFlowController,
-	response: RemoteAskResponse
-): RemoteAskSubmitResolution {
-	const resolution = applyRemoteAskResponse(controller.state, response);
-	if (!resolution.ok) {
-		return resolution;
-	}
-	commitState(controller, resolution.state, { finish: true });
-	return { ok: true };
-}
-
-function hydrateEditor(controller: AskFlowController) {
-	controller.editor.setText(getEditorDraft(controller.state));
-}
-
-function syncSelection(controller: AskFlowController) {
-	if (controller.suppressAutoInputForSelection) {
-		return;
-	}
-	controller.state = syncStateToSelection(controller.state);
-}
-
-function saveEditorState(controller: AskFlowController): AskState {
-	const text = controller.editor.getText();
-	controller.editor.setText("");
-	return saveEditorDraft(controller.state, text);
-}
-
-function createEditor(tui: Tui, theme: Theme, cwd: string) {
+function createEditor(tui: TUI, theme: Theme, cwd: string) {
 	const editor = new Editor(tui, createEditorTheme(theme));
 	editor.setAutocompleteProvider(createAskAutocompleteProvider(cwd));
 	return editor;

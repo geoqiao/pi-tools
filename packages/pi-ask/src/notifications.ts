@@ -1,6 +1,6 @@
 import { exec } from "node:child_process";
 import { promisify } from "node:util";
-import type { AskConfig } from "./config/schema.ts";
+import type { AskConfig } from "./config.ts";
 import type { AskQuestion } from "./types.ts";
 
 const execAsync = promisify(exec);

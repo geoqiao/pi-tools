@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_ASK_CONFIG } from "../src/config/defaults.ts";
-import { createInitialState } from "../src/state/create.ts";
+import { DEFAULT_ASK_CONFIG } from "../src/config.ts";
+import { createInitialState } from "../src/state.ts";
 import { renderAskScreen } from "../src/ui/render.ts";
 
 function mockEditor() {
@@ -229,8 +229,8 @@ test("footer hints wrap into exact lines on narrow screens", () => {
 		" Space toggle",
 		"t question type",
 		"Enter continue",
-		"N/Shift+N note",
-		"Esc dismiss · ? settings",
+		"n/Shift+N note",
+		"Esc dismiss",
 	]);
 });
 
@@ -255,10 +255,10 @@ test("footer keeps earlier hint chunk on the first wrapped line", () => {
 	});
 
 	assert.deepEqual(lines.slice(-5, -1), [
+		" t question type",
 		"Enter confirm",
-		"N/Shift+N note",
+		"n/Shift+N note",
 		"Esc dismiss",
-		"? settings",
 	]);
 });
 

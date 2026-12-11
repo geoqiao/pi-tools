@@ -163,6 +163,7 @@ export type AskAction =
 	| { type: "OPEN_QUESTION_NOTE"; questionId: string }
 	| { type: "OPEN_OPTION_NOTE"; questionId: string; optionValue: string }
 	| { type: "CONFIRM" }
+	| { type: "CHANGE_QUESTION_TYPE"; confirmed?: boolean }
 	| { type: "TOGGLE_MULTI" }
 	| { type: "NUMBER_SHORTCUT"; digit: number }
 	| { type: "SAVE_INPUT"; value: string; submit?: boolean }

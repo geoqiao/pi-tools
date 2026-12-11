@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runRpcAskFlow } from "../src/rpc/controller.ts";
-import { createInitialState } from "../src/state/create.ts";
+import { createInitialState } from "../src/state.ts";
 import type { AskParams } from "../src/types.ts";
 
 interface SelectCall {
