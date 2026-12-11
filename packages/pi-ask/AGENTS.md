@@ -42,26 +42,16 @@ Optimize for:
 
 ## Commands
 
-Use these project commands:
+Run these scripts from this package or use `pnpm --filter @geoqiao/pi-ask <script>` from the workspace root.
 
-```bash
-pnpm install
-pnpm test
-pnpm typecheck
-pnpm format
-pnpm lint
-pnpm check
-```
+- `pnpm check` runs read-only Ultracite checks.
+- `pnpm check:ci` runs read-only Biome CI checks.
+- `pnpm typecheck` runs the TypeScript checker.
+- `pnpm test` runs the Node test suite.
+- `pnpm pack:check` previews package contents.
+- `pnpm format`, `pnpm lint`, and `pnpm fix` can write changes.
 
-Notes:
-
-- `pnpm check` runs Biome write/check flow for this repo.
-- `pnpm test` runs the Node test runner against `tests/*.test.ts`.
-- the extension is intended to be loaded dynamically with:
-
-```bash
-pi -e ./src/index.ts
-```
+Load the extension locally with `pi -e ./src/index.ts`.
 
 ## File-specific guidance
 
@@ -79,6 +69,7 @@ pi -e ./src/index.ts
 ### `tests/`
 
 - add or update tests when changing state behavior
+- For behavior bug fixes, verify in an isolated copy that the regression test passes with the fix, fails when you revert only the behavior source, and passes again when you restore the fix. Pure documentation changes are exempt.
 - prefer focused tests for:
   - question normalization
   - selection behavior
@@ -127,8 +118,5 @@ Update the relevant docs in the same change:
 1. read the relevant docs first
 2. inspect the existing implementation before refactoring
 3. make the smallest coherent change
-4. run:
-   - `pnpm format`
-   - `pnpm typecheck`
-   - `pnpm test`
+4. run the read-only checks and tests listed under Commands
 5. update docs if behavior or expectations changed

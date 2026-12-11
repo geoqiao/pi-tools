@@ -27,13 +27,32 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: refs/heads/main
           fetch-depth: 0
 
+      - name: Select release commit
+        id: release-commit
+        shell: bash
+        env:
+          CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+            main_sha=$(git rev-parse refs/remotes/origin/main)
+            if [[ "$main_sha" != "$CI_HEAD_SHA" ]]; then
+              echo "Skipping release: CI passed for $CI_HEAD_SHA, but origin/main is at $main_sha. Waiting for CI on the new tip."
+              exit 0
+            fi
+            git checkout -B main "$CI_HEAD_SHA"
+          fi
+          echo "Release commit ($GITHUB_EVENT_NAME): $(git rev-parse HEAD)"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
       - name: Setup pnpm
+        if: steps.release-commit.outputs.ready == 'true'
         uses: pnpm/action-setup@v4
 
       - name: Setup Node.js
+        if: steps.release-commit.outputs.ready == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: lts/*
@@ -41,18 +60,22 @@ jobs:
           registry-url: https://registry.npmjs.org
 
       - name: Update npm for trusted publishing
+        if: steps.release-commit.outputs.ready == 'true'
         run: npm install --global npm@latest
 
       - name: Show tool versions
+        if: steps.release-commit.outputs.ready == 'true'
         run: |
           node -v
           npm -v
           pnpm -v
 
       - name: Install dependencies
+        if: steps.release-commit.outputs.ready == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Create release PR or publish packages
+        if: steps.release-commit.outputs.ready == 'true'
         uses: changesets/action@v1
         with:
           version: pnpm version-packages
