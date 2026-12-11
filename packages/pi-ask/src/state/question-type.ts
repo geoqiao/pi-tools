@@ -103,7 +103,10 @@ function setQuestionType(
 
 	const nextAnswer = {
 		...currentAnswer,
-		customSelected: currentAnswer.customText?.trim() ? true : undefined,
+		customSelected:
+			currentAnswer.customSelected && currentAnswer.customText?.trim()
+				? true
+				: undefined,
 		selected: [],
 	};
 	const answers = { ...state.answers };

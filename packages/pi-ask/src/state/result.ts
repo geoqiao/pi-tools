@@ -150,7 +150,7 @@ function serializeElaborationItemsForQuestion(
 	const answered = isAnswerAnswered(answer);
 	const items: AskElaborationPayload["items"] = [];
 
-	if (answer.note) {
+	if (answer.note?.trim()) {
 		items.push({
 			target: { kind: "question" },
 			question: questionContext,
@@ -162,7 +162,7 @@ function serializeElaborationItemsForQuestion(
 
 	for (const [value, note] of Object.entries(answer.optionNotes ?? {})) {
 		const option = getQuestionOptionByValue(question, value);
-		if (!(option && note)) {
+		if (!(option && note.trim())) {
 			continue;
 		}
 

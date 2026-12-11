@@ -140,8 +140,7 @@ export function isAnswerEmpty(answer: AskStateAnswer): boolean {
 	return (
 		answer.selected.length === 0 &&
 		!answer.customText &&
-		!answer.note &&
-		(!answer.optionNotes || Object.keys(answer.optionNotes).length === 0)
+		!hasAnswerNotes(answer)
 	);
 }
 
@@ -156,7 +155,10 @@ export function isAnswerAnswered(answer?: AskStateAnswer): boolean {
 }
 
 export function hasAnswerNotes(answer?: AskStateAnswer): boolean {
-	return !!(answer?.note || answer?.optionNotes);
+	return Boolean(
+		answer?.note?.trim() ||
+			Object.values(answer?.optionNotes ?? {}).some((note) => note.trim())
+	);
 }
 
 export function isResultAnswerEmpty(answer: AskResultAnswer): boolean {
@@ -212,7 +214,7 @@ export function serializeAnswer(answer: AskStateAnswer): AskResultAnswer {
 						selection.value,
 						answer.optionNotes?.[selection.value],
 					])
-					.filter((entry): entry is [string, string] => !!entry[1])
+					.filter((entry): entry is [string, string] => !!entry[1]?.trim())
 			)
 		: undefined;
 
@@ -221,7 +223,7 @@ export function serializeAnswer(answer: AskStateAnswer): AskResultAnswer {
 		labels,
 		indices,
 		customText: selectedCustomText,
-		note: answer.note,
+		note: answer.note?.trim() ? answer.note : undefined,
 		optionNotes:
 			selectedNotes && Object.keys(selectedNotes).length > 0
 				? selectedNotes
@@ -236,7 +238,7 @@ export function getExtraOptionNotes(args: {
 }): ExtraOptionNote[] {
 	const selectedValues = new Set(args.selectedValues ?? []);
 	return Object.entries(args.answer.optionNotes ?? {})
-		.filter(([value, note]) => !selectedValues.has(value) && Boolean(note))
+		.filter(([value, note]) => !selectedValues.has(value) && note.trim())
 		.map(([value, note]) => {
 			const option = args.questionOptions.find(
 				(candidate) => candidate.value === value

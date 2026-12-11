@@ -189,8 +189,10 @@ This document defines the stable external behavior. It does not explain internal
 - submitting free-form text on a multi-select question stays on the same question tab and marks the custom row selected
 - on multi-select questions, toggling an empty custom row opens the free-form editor, while toggling a custom row with saved free-form text selects or deselects it without opening the editor or clearing the text
 - saving or clearing free-form text on a multi-select question does not clear other selected options
+- when a confirmed switch from multi-select to single-select clears the listed choices, selected free-form text stays selected and deselected free-form text stays a draft
 - `note` stores a question-level note
 - `optionNotes` includes only notes for selected options
+- empty and whitespace-only notes are ignored in answers and continuation status
 - question notes may exist without a selected answer
 - `elaboration.items` includes all question notes and all option notes, even for unselected options
 - every elaboration item includes the full normalized question and option list for that question so referential notes like `above` remain understandable to the agent
