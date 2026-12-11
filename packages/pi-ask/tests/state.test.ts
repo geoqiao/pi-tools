@@ -450,7 +450,28 @@ test("question type hotkey requires confirmation before clearing multi answers",
 	assert.equal(state.answers.lang, undefined);
 });
 
-test("confirmed multi-to-single type change preserves custom text and notes", () => {
+test("confirmed multi-to-single type change leaves deselected custom text as a draft", () => {
+	let state = createInitialState(sampleParams(), {
+		presentSingleAsMulti: true,
+	});
+	state = applyNumberShortcut(state, 1);
+	state = applyNumberShortcut(state, 2);
+	state = applyNumberShortcut(state, 3);
+	state = submitCustomAnswer(state, "unchecked draft");
+	state = applyNumberShortcut(state, 3);
+	assert.equal(state.answers.lang.customSelected, undefined);
+	assert.equal(cycleCurrentQuestionType(state).needsConfirmation, true);
+
+	state = cycleCurrentQuestionType(state, { confirmed: true }).state;
+
+	assert.equal(state.questions[0].type, "single");
+	assert.deepEqual(state.answers.lang.selected, []);
+	assert.equal(state.answers.lang.customText, "unchecked draft");
+	assert.equal(state.answers.lang.customSelected, undefined);
+	assert.equal(toAskResult(state).answers.lang, undefined);
+});
+
+test("confirmed multi-to-single type change preserves selected custom text and notes", () => {
 	let state = createInitialState(
 		{
 			questions: [
@@ -483,6 +504,7 @@ test("confirmed multi-to-single type change preserves custom text and notes", ()
 	assert.equal(state.answers.q1.customText, "Custom");
 	assert.equal(state.answers.q1.customSelected, true);
 	assert.equal(state.answers.q1.note, "Keep note");
+	assert.deepEqual(toAskResult(state).answers.q1?.values, ["Custom"]);
 });
 
 test("submit can complete even when some questions are unanswered", () => {

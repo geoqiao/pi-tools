@@ -3,7 +3,11 @@ import test from "node:test";
 import { successfulResponse } from "../src/ask-tool-helpers.ts";
 import { renderResultText } from "../src/result.ts";
 import { createInitialState } from "../src/state/create.ts";
-import { summarizeResult, toAskResult } from "../src/state/result.ts";
+import {
+	hasAnswerContent,
+	summarizeResult,
+	toAskResult,
+} from "../src/state/result.ts";
 import {
 	applyNumberShortcut,
 	confirmCurrentSelection,
@@ -354,6 +358,36 @@ test("question-note-only results still render note content", () => {
 	);
 });
 
+for (const [description, optionNotes] of [
+	["empty", {}],
+	["blank-only", { react: "", vue: " \t\n" }],
+] as const) {
+	test(`elaborate results ignore ${description} option note maps`, () => {
+		const state = createInitialState({
+			questions: [
+				{
+					id: "framework",
+					prompt: "Pick a framework",
+					options: [
+						{ value: "react", label: "React" },
+						{ value: "vue", label: "Vue" },
+					],
+				},
+			],
+		});
+		state.answers.framework = { selected: [], optionNotes };
+		state.mode = "elaborate";
+		const result = toAskResult(state);
+
+		assert.deepEqual(result.continuation?.questionStates, {
+			framework: { status: "unanswered" },
+		});
+		assert.deepEqual(result.continuation?.affectedQuestionIds, []);
+		assert.deepEqual(result.elaboration?.items, []);
+		assert.equal(hasAnswerContent(state, "framework"), false);
+	});
+}
+
 test("elaborate results include unselected notes in summary and render output", () => {
 	let state = createInitialState({
 		questions: [
@@ -373,6 +407,10 @@ test("elaborate results include unselected notes in summary and render output", 
 	state = saveNote(state, "Need SSR support");
 	state = enterOptionNoteMode(state, "framework", "react");
 	state = saveNote(state, "Legacy codebase");
+	state.answers.framework.optionNotes = {
+		...state.answers.framework.optionNotes,
+		vue: " \t",
+	};
 	state = { ...state, mode: "elaborate" };
 	const result = toAskResult(state);
 
