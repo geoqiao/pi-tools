@@ -1,4 +1,4 @@
-import type { AskConfig } from "../config/schema.ts";
+import type { AskConfig } from "../config.ts";
 import type { AskState } from "../types.ts";
 
 export const DIRTY_DISMISS_NOTICE =
@@ -9,18 +9,12 @@ export function shouldConfirmDirtyDismiss(args: {
 	state: AskState;
 	editingText?: string;
 }): boolean {
-	if (!args.config.behaviour.confirmDismissWhenDirty) {
-		return false;
-	}
-	return hasDirtyFlowState(args.state, args.editingText ?? "");
+	return (
+		args.config.behaviour.confirmDismissWhenDirty &&
+		hasDirtyFlowState(args.state, args.editingText)
+	);
 }
 
 export function hasDirtyFlowState(state: AskState, editingText = ""): boolean {
 	return Object.keys(state.answers).length > 0 || editingText.length > 0;
-}
-
-export function shouldDiscardAfterConfirmation(
-	confirmationPending: boolean
-): boolean {
-	return confirmationPending;
 }

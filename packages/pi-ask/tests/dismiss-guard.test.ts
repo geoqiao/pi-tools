@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_ASK_CONFIG } from "../src/config/defaults.ts";
-import { createInitialState } from "../src/state/create.ts";
+import { DEFAULT_ASK_CONFIG } from "../src/config.ts";
 import {
 	applyNumberShortcut,
+	createInitialState,
 	enterQuestionNoteMode,
-} from "../src/state/transitions.ts";
+} from "../src/state.ts";
 import {
 	hasDirtyFlowState,
 	shouldConfirmDirtyDismiss,
-	shouldDiscardAfterConfirmation,
 } from "../src/ui/dismiss-guard.ts";
 
 test("dirty flow state is false for untouched ask flow", () => {
@@ -64,9 +63,4 @@ test("confirm dismiss when dirty respects dirty state and config", () => {
 		shouldConfirmDirtyDismiss({ config: DEFAULT_ASK_CONFIG, state }),
 		true
 	);
-});
-
-test("dismiss confirmation is active while pending", () => {
-	assert.equal(shouldDiscardAfterConfirmation(false), false);
-	assert.equal(shouldDiscardAfterConfirmation(true), true);
 });

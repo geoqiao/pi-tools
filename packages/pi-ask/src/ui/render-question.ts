@@ -1,9 +1,21 @@
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
+	type Editor,
 	truncateToWidth,
 	visibleWidth,
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
+import { isOptionSelected } from "../answers.ts";
 import { UI_DIMENSIONS, UI_TEXT } from "../constants/ui.ts";
+import {
+	getAnswer,
+	getOptionNote,
+	getQuestionNote,
+	isInputOpenForQuestion,
+	isOptionNoteOpen,
+	isQuestionNoteOpen,
+} from "../state.ts";
+import type { AskDisplayOption, AskQuestion, AskState } from "../types.ts";
 import {
 	measurePreviewLeftWidth,
 	mergeColumns,
@@ -12,239 +24,179 @@ import {
 	renderEditorBlock,
 	renderPreviewPaneContent,
 } from "./render-helpers.ts";
-import type { QuestionRenderContext, Theme } from "./render-types.ts";
-import {
-	buildQuestionScreenModel,
-	type OptionDetailModel,
-	type OptionRowModel,
-} from "./view-models/question.ts";
+
+type Theme = ExtensionContext["ui"]["theme"];
+
+interface QuestionRenderContext {
+	editor: Editor;
+	lines: string[];
+	options: AskDisplayOption[];
+	question: AskQuestion;
+	state: AskState;
+	theme: Theme;
+	width: number;
+}
 
 export function renderQuestionScreen(context: QuestionRenderContext) {
 	const { lines, question, theme, width } = context;
-	const model = buildQuestionScreenModel(context);
-
 	pushWrappedText(lines, question.prompt, width, theme, "text", " ", " ");
-	renderQuestionNote(lines, model.questionNote, context);
-
-	if (model.mode === "preview") {
-		renderPreviewQuestion(context, model);
-		return;
-	}
-
-	for (const row of model.rows) {
-		renderStandardOption(lines, row, context);
-	}
-}
-
-function renderQuestionNote(
-	lines: string[],
-	questionNote: ReturnType<typeof buildQuestionScreenModel>["questionNote"],
-	context: QuestionRenderContext
-) {
-	if (!questionNote) {
-		lines.push("");
-		return;
-	}
-	if (questionNote.kind === "editor") {
-		renderEditorWithIndent({
-			lines,
-			editor: context.editor,
-			width: context.width,
-			theme: context.theme,
-			indent: " ",
-			padding: UI_DIMENSIONS.editorContentPadding,
-			placeholder: questionNote.placeholder,
-		});
-		lines.push("");
-		return;
-	}
-	pushSavedNote({
-		lines,
-		note: questionNote.text,
-		width: context.width,
-		theme: context.theme,
-		indent: " ",
-	});
+	renderQuestionNote(context);
 	lines.push("");
-}
 
-function renderStandardOption(
-	lines: string[],
-	row: OptionRowModel,
-	context: QuestionRenderContext
-) {
-	if (row.isCustom && row.detail?.kind === "editor") {
-		renderInteractiveCustomOption(lines, row, context);
+	if (question.type === "preview") {
+		renderPreviewQuestion(context);
 		return;
 	}
+	for (const [index, option] of context.options.entries()) {
+		renderOptionRow(context, option, index);
+		renderOptionDetail(context, option, !!option.description);
+	}
+}
 
+function renderQuestionNote(context: QuestionRenderContext) {
+	const { lines, question, state, theme, width } = context;
+	if (isQuestionNoteOpen(state, question.id)) {
+		renderEditorWithIndent(context, " ", UI_TEXT.editorPlaceholderNote);
+		return;
+	}
+	const note = getQuestionNote(state, question.id);
+	if (note) {
+		pushSavedNote({ lines, note, width, theme, indent: " " });
+	}
+}
+
+function renderOptionRow(
+	context: QuestionRenderContext,
+	option: AskDisplayOption,
+	index: number
+) {
+	const { lines, question, state, theme, width } = context;
+	const active = index === state.activeOptionIndex;
+	const answer = getAnswer(state, question.id);
+	const checked = option.isCustomOption
+		? Boolean(answer?.customSelected && answer.customText?.trim())
+		: isOptionSelected(answer, option.value);
+	const focusColor = active ? "accent" : "text";
+	const color = checked ? "success" : focusColor;
+	const checkbox = checked ? "[x] " : "[ ] ";
+	const prefix = question.type === "multi" ? checkbox : "";
+	const label = option.isFreeformOnlyOption
+		? option.label
+		: `${index + 1}. ${prefix}${option.label}`;
+	let pointer = active ? "❯ " : "  ";
+	if (option.isFreeformOnlyOption) {
+		pointer = isInputOpenForQuestion(state, question.id) ? " " : "";
+	}
 	pushWrappedText(
 		lines,
-		formatOptionLabel(row),
-		context.width,
-		context.theme,
-		row.color,
-		row.pointer,
-		" ".repeat(visibleWidth(row.pointer))
+		label,
+		width,
+		theme,
+		color,
+		pointer,
+		" ".repeat(visibleWidth(pointer))
 	);
 	renderOptionSubtitle(
 		lines,
-		row.description,
-		row.recommended,
-		context.width,
-		context.theme
+		option.description,
+		option.recommended === true,
+		width,
+		theme
 	);
-	renderOptionDetail(lines, row.detail, context, {
-		suppressLeadingGap: !!row.description,
-	});
 }
 
-function renderPreviewQuestion(
-	context: QuestionRenderContext,
-	model: ReturnType<typeof buildQuestionScreenModel>
-) {
-	if (model.mode !== "preview") {
-		return;
-	}
+function renderPreviewQuestion(context: QuestionRenderContext) {
+	const { lines, options, state, theme, width } = context;
+	const active = options[state.activeOptionIndex];
+	const list = (listWidth: number) => {
+		const rows: string[] = [];
+		const listContext = { ...context, lines: rows, width: listWidth };
+		for (const [index, option] of options.entries()) {
+			renderOptionRow(listContext, option, index);
+		}
+		return rows;
+	};
 
-	const { lines, width, theme } = context;
-	const add = (text = "") => lines.push(truncateToWidth(text, width));
-
-	if (model.previewLayout === "custom") {
-		renderPreviewOptionList(model.rows, theme, width).forEach(add);
-	} else if (model.previewLayout === "wide") {
-		renderWidePreviewLayout(
-			add,
-			model.rows,
-			theme,
-			width,
-			model.selectedOption
+	if (active?.isCustomOption) {
+		lines.push(...list(width));
+	} else if (width >= UI_DIMENSIONS.previewWideMinWidth && options.length > 0) {
+		const leftWidth = measurePreviewLeftWidth(options, width);
+		const rightWidth = Math.max(
+			UI_DIMENSIONS.previewMinRightWidth,
+			width - leftWidth - 2
+		);
+		lines.push(
+			...mergeColumns(
+				list(leftWidth),
+				renderPreviewPaneContent(active, theme, rightWidth),
+				leftWidth,
+				width
+			)
 		);
 	} else {
-		renderStackedPreviewLayout(
-			add,
-			model.rows,
-			theme,
-			width,
-			model.selectedOption
+		lines.push(
+			...list(width),
+			"",
+			...renderPreviewPaneContent(active, theme, width)
 		);
 	}
-
-	renderOptionDetail(lines, model.selectedOptionDetail, context);
-}
-
-function renderWidePreviewLayout(
-	add: (text?: string) => void,
-	rows: OptionRowModel[],
-	theme: Theme,
-	width: number,
-	selectedOption: ReturnType<typeof buildQuestionScreenModel>["selectedOption"]
-) {
-	const leftWidth = measurePreviewLeftWidth(rows, width);
-	const rightWidth = Math.max(
-		UI_DIMENSIONS.previewMinRightWidth,
-		width - leftWidth - 2
-	);
-	const leftPane = renderPreviewOptionList(rows, theme, leftWidth);
-	const rightPane = renderPreviewPaneContent(selectedOption, theme, rightWidth);
-	for (const line of mergeColumns(leftPane, rightPane, leftWidth, width)) {
-		add(line);
+	if (active) {
+		renderOptionDetail(context, active);
 	}
-}
-
-function renderStackedPreviewLayout(
-	add: (text?: string) => void,
-	rows: OptionRowModel[],
-	theme: Theme,
-	width: number,
-	selectedOption: ReturnType<typeof buildQuestionScreenModel>["selectedOption"]
-) {
-	renderPreviewOptionList(rows, theme, width).forEach(add);
-	add("");
-	renderPreviewPaneContent(selectedOption, theme, width).forEach(add);
-}
-
-function renderPreviewOptionList(
-	rows: OptionRowModel[],
-	theme: Theme,
-	width: number
-): string[] {
-	const lines: string[] = [];
-	for (const row of rows) {
-		pushWrappedText(
-			lines,
-			`${row.index + 1}. ${row.label}`,
-			width,
-			theme,
-			row.color,
-			row.pointer,
-			"  "
-		);
-		renderOptionSubtitle(lines, row.description, row.recommended, width, theme);
-	}
-	return lines;
 }
 
 function renderOptionDetail(
-	lines: string[],
-	detail: OptionDetailModel | undefined,
 	context: QuestionRenderContext,
-	options: { indent?: string; suppressLeadingGap?: boolean } = {}
+	option: AskDisplayOption,
+	suppressLeadingGap = false
 ) {
-	if (!detail) {
+	const { lines, question, state, theme, width } = context;
+	if (option.isCustomOption) {
+		renderCustomAnswer(context, option, suppressLeadingGap);
 		return;
 	}
-	const indent = options.indent ?? "     ";
+	if (isOptionNoteOpen(state, question.id, option.value)) {
+		renderEditorWithIndent(context, "     ", UI_TEXT.editorPlaceholderNote);
+		return;
+	}
+	const note = getOptionNote(state, question.id, option.value);
+	if (note) {
+		pushSavedNote({ lines, note, width, theme, indent: "     " });
+	}
+}
+
+function renderCustomAnswer(
+	context: QuestionRenderContext,
+	option: AskDisplayOption,
+	suppressLeadingGap: boolean
+) {
+	const { lines, question, state, theme, width } = context;
+	const active = context.options[state.activeOptionIndex] === option;
+	const editing = active && isInputOpenForQuestion(state, question.id);
+	const text = getAnswer(state, question.id)?.customText;
+	if (option.isFreeformOnlyOption && (editing || text) && !suppressLeadingGap) {
+		lines.push("");
+	}
+	if (editing) {
+		renderEditorWithIndent(
+			context,
+			option.isFreeformOnlyOption ? " " : "     ",
+			UI_TEXT.editorPlaceholderInput
+		);
+	} else if (text) {
+		pushWrappedText(lines, text, width, theme, "muted", "     ", "     ");
+	}
+}
+
+function renderEditorWithIndent(
+	{ lines, editor, width, theme }: QuestionRenderContext,
+	indent: string,
+	placeholder: string
+) {
 	const padding =
 		indent === " "
 			? UI_DIMENSIONS.editorContentPadding
 			: UI_DIMENSIONS.editorIndentedPadding;
-	if (detail.withGap && !options.suppressLeadingGap) {
-		lines.push("");
-	}
-	if (detail.kind === "editor") {
-		renderEditorWithIndent({
-			lines,
-			editor: context.editor,
-			width: context.width,
-			theme: context.theme,
-			indent,
-			padding,
-			placeholder: detail.placeholder,
-		});
-		return;
-	}
-	if (detail.kind === "saved-note") {
-		pushSavedNote({
-			lines,
-			note: detail.text,
-			width: context.width,
-			theme: context.theme,
-			indent,
-		});
-		return;
-	}
-	pushWrappedText(
-		lines,
-		detail.text,
-		context.width,
-		context.theme,
-		"muted",
-		indent,
-		indent
-	);
-}
-
-function renderEditorWithIndent(args: {
-	lines: string[];
-	editor: QuestionRenderContext["editor"];
-	width: number;
-	theme: Theme;
-	indent: string;
-	padding: number;
-	placeholder: string;
-}) {
-	const { lines, editor, width, theme, indent, padding, placeholder } = args;
 	renderEditorBlock({
 		lines,
 		editorLines: editor.render(
@@ -256,32 +208,6 @@ function renderEditorWithIndent(args: {
 		availableWidth: width - visibleWidth(indent),
 		placeholder,
 		isEmpty: editor.getText().length === 0,
-	});
-}
-
-function formatOptionLabel(row: OptionRowModel): string {
-	return row.isFreeformOnly
-		? row.label
-		: `${row.index + 1}. ${row.prefix}${row.label}`;
-}
-
-function renderInteractiveCustomOption(
-	lines: string[],
-	row: OptionRowModel,
-	context: QuestionRenderContext
-) {
-	const indent = row.isFreeformOnly ? " " : row.pointer;
-	pushWrappedText(
-		lines,
-		formatOptionLabel(row),
-		context.width,
-		context.theme,
-		row.color,
-		indent,
-		" ".repeat(visibleWidth(indent))
-	);
-	renderOptionDetail(lines, row.detail, context, {
-		indent: row.isFreeformOnly ? " " : undefined,
 	});
 }
 

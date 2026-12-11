@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createInitialState } from "../src/state/create.ts";
-import { getRenderableOptions } from "../src/state/selectors.ts";
 import {
 	applyNumberShortcut,
+	createInitialState,
 	enterOptionNoteMode,
 	enterQuestionNoteMode,
-} from "../src/state/transitions.ts";
+	getRenderableOptions,
+} from "../src/state.ts";
 import { renderQuestionScreen } from "../src/ui/render-question.ts";
 
 function mockTheme(onColor?: (color: string, text: string) => void) {

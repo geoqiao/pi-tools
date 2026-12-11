@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_ASK_CONFIG } from "../src/config/defaults.ts";
-import {
-	renderEditorBlock,
-	renderFooterText,
-} from "../src/ui/render-helpers.ts";
+import { renderFooterText } from "../src/constants/keymaps.ts";
+import { renderEditorBlock } from "../src/ui/render-helpers.ts";
 
 const ABC_PATTERN = /abc/;
 const BORDER_PATTERN = /┌|└/;
@@ -75,31 +72,6 @@ test("renderEditorBlock reapplies background after editor reset sequences", () =
 });
 
 test("editing footers do not advertise tab navigation", () => {
-	assert.equal(
-		renderFooterText(DEFAULT_ASK_CONFIG, "input"),
-		" Enter submit · Esc close · ? settings"
-	);
-	assert.equal(
-		renderFooterText(DEFAULT_ASK_CONFIG, "note"),
-		" Enter save · Esc close · ? settings"
-	);
-});
-
-test("editing footers use configured key labels", () => {
-	const config = {
-		...DEFAULT_ASK_CONFIG,
-		keymaps: {
-			...DEFAULT_ASK_CONFIG.keymaps,
-			noteEditor: {
-				...DEFAULT_ASK_CONFIG.keymaps.noteEditor,
-				save: ["ctrl+k"],
-				close: ["q"],
-			},
-		},
-	};
-
-	assert.equal(
-		renderFooterText(config, "note"),
-		" Ctrl+K save · Q close · ? settings"
-	);
+	assert.equal(renderFooterText("input"), " Enter submit · Esc close");
+	assert.equal(renderFooterText("note"), " Enter save · Esc close");
 });

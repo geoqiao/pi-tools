@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_ASK_CONFIG } from "../src/config/defaults.ts";
-import type { AskConfig } from "../src/config/schema.ts";
-import { createInitialState } from "../src/state/create.ts";
-import { saveNote } from "../src/state/transitions.ts";
+import type { AskConfig } from "../src/config.ts";
+import { DEFAULT_ASK_CONFIG } from "../src/config.ts";
+import { createInitialState, saveNote } from "../src/state.ts";
 import type { AskState } from "../src/types.ts";
 import { maybeAutoSubmitState } from "../src/ui/auto-submit.ts";
 

@@ -1,436 +1,181 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Editor } from "@earendil-works/pi-tui";
-import { DEFAULT_ASK_CONFIG } from "../src/config/defaults.ts";
-import { getAskConfigStore } from "../src/config/store.ts";
-import { createInitialState } from "../src/state/create.ts";
+import { type DEFAULT_ASK_CONFIG, normalizeAskConfig } from "../src/config.ts";
+import { getInputCommand } from "../src/constants/keymaps.ts";
 import {
-	applyNumberShortcut,
+	createInitialState,
+	enterInputMode,
 	enterQuestionNoteMode,
-} from "../src/state/transitions.ts";
+} from "../src/state.ts";
+import type { AskParams, AskResult } from "../src/types.ts";
 import { runAskFlow } from "../src/ui/controller.ts";
-import { getInputCommand } from "../src/ui/input.ts";
+import { DIRTY_DISMISS_NOTICE } from "../src/ui/dismiss-guard.ts";
 
-function inputState() {
-	let state = createInitialState({
-		questions: [
-			{
-				id: "q1",
-				prompt: "Question?",
-				options: [{ value: "a", label: "A" }],
-			},
-		],
-	});
-	state = applyNumberShortcut(state, 2);
-	return state;
-}
+const question = {
+	id: "q1",
+	prompt: "Question?",
+	options: [{ value: "a", label: "A" }],
+};
+const params = { questions: [question] };
+const ESC = "\x1b";
+const CTRL_C = "\u0003";
 
-test("empty typing mode uses arrows and tab for navigation", () => {
-	const input = inputState();
-
-	assert.deepEqual(getInputCommand(input, DEFAULT_ASK_CONFIG, "\x1b[A", ""), {
-		kind: "editMoveOption",
-		delta: -1,
-	});
-	assert.deepEqual(getInputCommand(input, DEFAULT_ASK_CONFIG, "\x1b[B", ""), {
-		kind: "editMoveOption",
-		delta: 1,
-	});
-	assert.deepEqual(getInputCommand(input, DEFAULT_ASK_CONFIG, "\x1b[C", ""), {
-		kind: "editMoveTab",
-		delta: 1,
-	});
-	assert.deepEqual(getInputCommand(input, DEFAULT_ASK_CONFIG, "\x1b[D", ""), {
-		kind: "editMoveTab",
-		delta: -1,
-	});
-	assert.deepEqual(getInputCommand(input, DEFAULT_ASK_CONFIG, "\t", ""), {
-		kind: "editMoveTab",
-		delta: 1,
-	});
-	assert.deepEqual(getInputCommand(input, DEFAULT_ASK_CONFIG, "\x1b[Z", ""), {
-		kind: "editMoveTab",
-		delta: -1,
-	});
-});
-
-test("non-empty typing mode keeps arrows and tab in editor", () => {
-	const input = inputState();
-
-	assert.deepEqual(getInputCommand(input, DEFAULT_ASK_CONFIG, "\x1b[A", "x"), {
-		kind: "delegateToEditor",
-	});
-	assert.deepEqual(getInputCommand(input, DEFAULT_ASK_CONFIG, "\x1b[B", "x"), {
-		kind: "delegateToEditor",
-	});
-	assert.deepEqual(getInputCommand(input, DEFAULT_ASK_CONFIG, "\x1b[C", "x"), {
-		kind: "delegateToEditor",
-	});
-	assert.deepEqual(getInputCommand(input, DEFAULT_ASK_CONFIG, "\x1b[D", "x"), {
-		kind: "delegateToEditor",
-	});
-	assert.deepEqual(getInputCommand(input, DEFAULT_ASK_CONFIG, "\t", "x"), {
-		kind: "delegateToEditor",
-	});
-	assert.deepEqual(getInputCommand(input, DEFAULT_ASK_CONFIG, "\x1b[Z", "x"), {
-		kind: "delegateToEditor",
-	});
-});
-
-test("empty note editing mode uses arrows and tab for navigation", () => {
-	const state = enterQuestionNoteMode(
-		createInitialState({
-			questions: [
-				{
-					id: "q1",
-					prompt: "Question?",
-					options: [{ value: "a", label: "A" }],
-				},
-			],
-		}),
-		"q1"
-	);
-
-	assert.deepEqual(getInputCommand(state, DEFAULT_ASK_CONFIG, "\x1b[A", ""), {
-		kind: "editMoveOption",
-		delta: -1,
-	});
-	assert.deepEqual(getInputCommand(state, DEFAULT_ASK_CONFIG, "\x1b[B", ""), {
-		kind: "editMoveOption",
-		delta: 1,
-	});
-	assert.deepEqual(getInputCommand(state, DEFAULT_ASK_CONFIG, "\x1b[C", ""), {
-		kind: "editMoveTab",
-		delta: 1,
-	});
-	assert.deepEqual(getInputCommand(state, DEFAULT_ASK_CONFIG, "\x1b[D", ""), {
-		kind: "editMoveTab",
-		delta: -1,
-	});
-	assert.deepEqual(getInputCommand(state, DEFAULT_ASK_CONFIG, "\t", ""), {
-		kind: "editMoveTab",
-		delta: 1,
-	});
-});
-
-test("non-empty note editing mode keeps arrows and tab in editor", () => {
-	const state = enterQuestionNoteMode(
-		createInitialState({
-			questions: [
-				{
-					id: "q1",
-					prompt: "Question?",
-					options: [{ value: "a", label: "A" }],
-				},
-			],
-		}),
-		"q1"
-	);
-
-	assert.deepEqual(getInputCommand(state, DEFAULT_ASK_CONFIG, "\x1b[A", "x"), {
-		kind: "delegateToEditor",
-	});
-	assert.deepEqual(getInputCommand(state, DEFAULT_ASK_CONFIG, "\x1b[B", "x"), {
-		kind: "delegateToEditor",
-	});
-	assert.deepEqual(getInputCommand(state, DEFAULT_ASK_CONFIG, "\x1b[C", "x"), {
-		kind: "delegateToEditor",
-	});
-	assert.deepEqual(getInputCommand(state, DEFAULT_ASK_CONFIG, "\x1b[D", "x"), {
-		kind: "delegateToEditor",
-	});
-	assert.deepEqual(getInputCommand(state, DEFAULT_ASK_CONFIG, "\t", "x"), {
-		kind: "delegateToEditor",
-	});
-});
-
-test("ctrl+c dismisses the flow from both navigation and editing modes", () => {
-	const navigation = createInitialState({
-		questions: [
-			{
-				id: "q1",
-				prompt: "Question?",
-				options: [{ value: "a", label: "A" }],
-			},
-		],
-	});
-	const input = inputState();
-	const note = enterQuestionNoteMode(navigation, "q1");
-
-	assert.deepEqual(getInputCommand(navigation, DEFAULT_ASK_CONFIG, "\u0003"), {
-		kind: "dismiss",
-	});
-	assert.deepEqual(getInputCommand(input, DEFAULT_ASK_CONFIG, "\u0003"), {
-		kind: "dismiss",
-	});
-	assert.deepEqual(getInputCommand(note, DEFAULT_ASK_CONFIG, "\u0003"), {
-		kind: "dismiss",
-	});
-});
-
-test("question mark opens ask settings outside non-empty editors", () => {
-	const navigation = createInitialState({
-		questions: [
-			{
-				id: "q1",
-				prompt: "Question?",
-				options: [{ value: "a", label: "A" }],
-			},
-		],
-	});
-	const input = inputState();
-
-	assert.deepEqual(getInputCommand(navigation, DEFAULT_ASK_CONFIG, "?"), {
-		kind: "showSettings",
-	});
-	assert.deepEqual(getInputCommand(input, DEFAULT_ASK_CONFIG, "?", ""), {
-		kind: "showSettings",
-	});
-	assert.deepEqual(getInputCommand(input, DEFAULT_ASK_CONFIG, "?", "x"), {
-		kind: "delegateToEditor",
-	});
-});
-
-test("question type shortcut uses configured main keymap", () => {
-	const state = createInitialState({
-		questions: [
-			{
-				id: "q1",
-				prompt: "Question?",
-				options: [{ value: "a", label: "A" }],
-			},
-		],
-	});
-	const config = {
-		...DEFAULT_ASK_CONFIG,
-		keymaps: {
-			...DEFAULT_ASK_CONFIG.keymaps,
-			main: {
-				...DEFAULT_ASK_CONFIG.keymaps.main,
-				changeQuestionType: ["ctrl+t"],
-			},
-		},
-	};
-
-	assert.deepEqual(getInputCommand(state, DEFAULT_ASK_CONFIG, "t"), {
-		kind: "changeQuestionType",
-	});
-	assert.deepEqual(getInputCommand(state, config, "\u0014"), {
-		kind: "changeQuestionType",
-	});
-});
-
-test("note shortcuts use n for option notes and Shift+N for question notes", () => {
-	const navigation = createInitialState({
-		questions: [
-			{
-				id: "q1",
-				prompt: "Question?",
-				options: [{ value: "a", label: "A" }],
-			},
-		],
-	});
-
-	assert.deepEqual(getInputCommand(navigation, DEFAULT_ASK_CONFIG, "n"), {
-		kind: "openOptionNote",
-	});
-	assert.deepEqual(getInputCommand(navigation, DEFAULT_ASK_CONFIG, "N"), {
-		kind: "openQuestionNote",
-	});
-});
-
-test("custom configured editor submit shortcut is used at runtime", () => {
-	const input = inputState();
-	const config = {
-		...DEFAULT_ASK_CONFIG,
-		keymaps: {
-			...DEFAULT_ASK_CONFIG.keymaps,
-			editor: {
-				...DEFAULT_ASK_CONFIG.keymaps.editor,
-				submit: ["ctrl+k"],
-			},
-		},
-	};
-
-	assert.deepEqual(getInputCommand(input, config, "\u000b", "answer"), {
-		kind: "editSubmit",
-	});
-	assert.deepEqual(getInputCommand(input, config, "\r", "answer"), {
-		kind: "delegateToEditor",
-	});
-});
-
-test("custom editor submit key controls actual editor submission", async () => {
-	const config = {
-		...DEFAULT_ASK_CONFIG,
-		notifications: {
-			...DEFAULT_ASK_CONFIG.notifications,
-			enabled: false,
-		},
-		keymaps: {
-			...DEFAULT_ASK_CONFIG.keymaps,
-			editor: {
-				...DEFAULT_ASK_CONFIG.keymaps.editor,
-				submit: ["ctrl+k"],
-			},
-		},
-	};
-	getAskConfigStore().setConfig(config);
-	let component: { handleInput(data: string): void } | undefined;
-	const resultPromise = runAskFlow(
-		{
-			cwd: process.cwd(),
-			mode: "tui",
-			ui: {
-				custom(callback: (...args: unknown[]) => unknown) {
-					return new Promise((resolve) => {
-						const tui = {
-							requestRender() {
-								// Rendering is not needed for this controller input test.
-							},
-						};
-						component = callback(
-							tui,
-							plainTheme(),
-							{},
-							resolve
-						) as typeof component;
-					});
-				},
-			},
-		} as never,
-		{
-			questions: [
-				{
-					id: "q1",
-					prompt: "Question?",
-					options: [{ value: "a", label: "A" }],
-				},
-			],
+test("arrows and tab navigate from empty editors and stay in editors with text", () => {
+	const state = createInitialState(params);
+	const keys = [
+		["\x1b[A", "editMoveOption", -1],
+		["\x1b[B", "editMoveOption", 1],
+		["\x1b[C", "editMoveTab", 1],
+		["\x1b[D", "editMoveTab", -1],
+		["\t", "editMoveTab", 1],
+		["\x1b[Z", "editMoveTab", -1],
+	] as const;
+	for (const editor of [
+		enterInputMode(state, "q1"),
+		enterQuestionNoteMode(state, "q1"),
+	]) {
+		for (const [key, kind, delta] of keys) {
+			assert.deepEqual(getInputCommand(editor, key), { kind, delta });
+			assert.deepEqual(getInputCommand(editor, key, "draft"), {
+				kind: "delegateToEditor",
+			});
 		}
-	);
-
-	await new Promise((resolve) => setImmediate(resolve));
-	component?.handleInput("2");
-	component?.handleInput("x");
-	component?.handleInput("\r");
-	component?.handleInput("\u000b");
-	component?.handleInput("\r");
-	const result = await resultPromise;
-
-	assert.equal(result.answers.q1?.customText, "x");
-	getAskConfigStore().setConfig(DEFAULT_ASK_CONFIG);
+		assert.deepEqual(getInputCommand(editor, ESC), { kind: "editClose" });
+		assert.deepEqual(getInputCommand(editor, "?"), {
+			kind: "delegateToEditor",
+		});
+		assert.deepEqual(getInputCommand(editor, CTRL_C), { kind: "dismiss" });
+	}
+	assert.deepEqual(getInputCommand(state, CTRL_C), { kind: "dismiss" });
 });
 
-function plainTheme() {
-	return {
-		bg(_color: string, text: string) {
-			return text;
-		},
-		fg(_color: string, text: string) {
-			return text;
-		},
-	};
-}
-
-test("ask flow forwards focus and invalidation to its editor", async () => {
-	getAskConfigStore().setConfig({
-		...DEFAULT_ASK_CONFIG,
-		notifications: {
-			...DEFAULT_ASK_CONFIG.notifications,
-			enabled: false,
-		},
-	});
-	const originalInvalidate = Editor.prototype.invalidate;
-	let invalidateCalls = 0;
-	Editor.prototype.invalidate = function patchedInvalidate(this: Editor) {
-		invalidateCalls += 1;
-		return originalInvalidate.call(this);
-	};
-	let component:
-		| {
-				focused: boolean;
-				handleInput(data: string): void;
-				invalidate(): void;
-		  }
-		| undefined;
-
-	try {
-		const resultPromise = runAskFlow(
-			{
-				cwd: process.cwd(),
-				mode: "tui",
-				ui: {
-					custom(callback: (...args: unknown[]) => unknown) {
-						return new Promise((resolve) => {
-							component = callback(
-								{
-									requestRender() {
-										// Rendering is not needed for this controller test.
-									},
-								},
-								plainTheme(),
-								{},
-								resolve
-							) as typeof component;
-						});
-					},
-				},
-			} as never,
-			{
-				questions: [
-					{
-						id: "q1",
-						prompt: "Question?",
-						options: [{ value: "a", label: "A" }],
-					},
-				],
-			}
-		);
-
-		await new Promise((resolve) => setImmediate(resolve));
-		assert(component);
-		component.focused = true;
-		assert.equal(component.focused, true);
-		component.focused = false;
-		assert.equal(component.focused, false);
-		component.invalidate();
-		assert.equal(invalidateCalls, 1);
-		component.handleInput("\x1b");
-		const result = await resultPromise;
-		assert.equal(result.cancelled, true);
-	} finally {
-		Editor.prototype.invalidate = originalInvalidate;
-		getAskConfigStore().setConfig(DEFAULT_ASK_CONFIG);
+test("fixed shortcuts use n for option notes, Shift+N for question notes, and t for type", () => {
+	const state = createInitialState(params);
+	for (const [key, kind] of [
+		["n", "openOptionNote"],
+		["N", "openQuestionNote"],
+		["t", "changeQuestionType"],
+		["?", "ignore"],
+	]) {
+		assert.deepEqual(getInputCommand(state, key), { kind });
 	}
 });
 
-test("custom configured note shortcuts are used at runtime", () => {
-	const navigation = createInitialState({
-		questions: [
-			{
-				id: "q1",
-				prompt: "Question?",
-				options: [{ value: "a", label: "A" }],
-			},
-		],
-	});
-	const config = {
-		...DEFAULT_ASK_CONFIG,
-		keymaps: {
-			...DEFAULT_ASK_CONFIG.keymaps,
-			main: {
-				...DEFAULT_ASK_CONFIG.keymaps.main,
-				optionNote: ["x"],
-				questionNote: ["shift+x"],
+interface FormComponent {
+	focused: boolean;
+	handleInput(data: string): void;
+	invalidate(): void;
+	render(width: number): string[];
+}
+
+function openForm(
+	form: AskParams = params,
+	behaviour: Partial<typeof DEFAULT_ASK_CONFIG.behaviour> = {}
+) {
+	let component: FormComponent | undefined;
+	const theme = {
+		bg: (_color: string, text: string) => text,
+		fg: (_color: string, text: string) => text,
+		bold: (text: string) => text,
+	};
+	const ctx = {
+		cwd: process.cwd(),
+		mode: "tui",
+		ui: {
+			custom(callback: (...args: unknown[]) => FormComponent) {
+				return new Promise<AskResult>((resolve) => {
+					component = callback(
+						{
+							terminal: { rows: 28 },
+							requestRender() {
+								// Tests render on demand.
+							},
+						},
+						theme,
+						{},
+						resolve
+					);
+				});
 			},
 		},
 	};
+	const config = normalizeAskConfig({
+		behaviour,
+		notifications: { enabled: false },
+	});
+	const result = runAskFlow(ctx as never, form, { settings: { config } });
+	assert(component);
+	return { component, result };
+}
 
-	assert.deepEqual(getInputCommand(navigation, config, "x"), {
-		kind: "openOptionNote",
+test("ask flow forwards focus and invalidation to its editor", async (t) => {
+	const invalidate = t.mock.method(Editor.prototype, "invalidate");
+	const { component, result } = openForm();
+	component.focused = true;
+	assert.equal(component.focused, true);
+	component.focused = false;
+	assert.equal(component.focused, false);
+	component.invalidate();
+	assert.equal(invalidate.mock.callCount(), 1);
+	component.handleInput(ESC);
+	assert.equal((await result).cancelled, true);
+});
+
+test("native Enter submits a custom answer and saves option notes", {
+	timeout: 1000,
+}, async () => {
+	const { component, result } = openForm();
+	for (const key of ["n", "Note", "\r", "2", "Custom answer", "\r", "2", "2"]) {
+		component.handleInput(key);
+	}
+	const answer = await result;
+	assert.equal(answer.mode, "elaborate");
+	assert.equal(answer.answers.q1.customText, "Custom answer");
+	assert.equal(answer.elaboration?.items[0]?.note, "Note");
+});
+
+test("auto-submit and single-press review each complete through number keys", {
+	timeout: 1000,
+}, async () => {
+	const auto = openForm(params, { autoSubmitWhenAnsweredWithoutNotes: true });
+	auto.component.handleInput("1");
+	assert.deepEqual((await auto.result).answers.q1.values, ["a"]);
+
+	const manual = openForm(params, { doublePressReviewShortcuts: false });
+	manual.component.handleInput("1");
+	manual.component.handleInput("1");
+	assert.deepEqual((await manual.result).answers.q1.values, ["a"]);
+});
+
+test("dirty-dismiss notice stays on its tab and requires repeating the same action", {
+	timeout: 1000,
+}, async () => {
+	const { component, result } = openForm({
+		questions: [
+			{ ...question, type: "multi" },
+			{ ...question, id: "q2" },
+		],
 	});
-	assert.deepEqual(getInputCommand(navigation, config, "X"), {
-		kind: "openQuestionNote",
-	});
+	component.handleInput("1");
+	component.handleInput(ESC);
+	assert(
+		component.render(80).some((line) => line.includes(DIRTY_DISMISS_NOTICE))
+	);
+	component.handleInput("\x1b[B");
+	assert(
+		component.render(80).some((line) => line.includes(DIRTY_DISMISS_NOTICE))
+	);
+	component.handleInput("\t");
+	assert(
+		!component.render(80).some((line) => line.includes(DIRTY_DISMISS_NOTICE))
+	);
+
+	component.handleInput(ESC);
+	component.handleInput(CTRL_C);
+	assert(
+		component.render(80).some((line) => line.includes(DIRTY_DISMISS_NOTICE))
+	);
+	component.handleInput(CTRL_C);
+	assert.equal((await result).cancelled, true);
 });

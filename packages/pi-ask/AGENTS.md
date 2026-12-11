@@ -36,8 +36,8 @@ Optimize for:
 - TypeScript
 - pnpm
 - Biome
-- pi extension APIs from `@mariozechner/pi-coding-agent`
-- TUI components from `@mariozechner/pi-tui`
+- pi extension APIs from `@earendil-works/pi-coding-agent`
+- TUI components from `@earendil-works/pi-tui`
 - TypeBox for tool schemas
 
 ## Commands
@@ -65,6 +65,12 @@ Load the extension locally with `pi -e ./src/index.ts`.
   - tool registration
 - avoid introducing unnecessary framework abstractions
 - prefer small pure helper functions where possible
+
+### 2.0 boundaries
+
+- `src/config.ts` reads existing user-owned settings and applies defaults. Configuration is edit-only and loaded per form or extraction.
+- Keep shortcuts fixed. The 2.0 scope removes the settings overlay, versioned migrations, and local inter-extension events. See the [contract](docs/contract.md#configuration-and-20-compatibility).
+- Preserve branch replay and recovery, TUI form behavior, the portable RPC flow, and the tool result schema.
 
 ### `tests/`
 

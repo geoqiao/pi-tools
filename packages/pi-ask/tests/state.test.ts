@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createInitialState } from "../src/state/create.ts";
-import { cycleCurrentQuestionType } from "../src/state/question-type.ts";
+import { createInitialState, cycleCurrentQuestionType } from "../src/state.ts";
 
 const DUPLICATE_QUESTION_ID_RE = /duplicate question id "scope"/;
 const DUPLICATE_OPTION_VALUE_RE = /duplicate option value "small"/;
@@ -11,8 +10,7 @@ const FREEFORM_UNSUPPORTED_RE =
 	/freeform options are only supported for \/answer forms/;
 const FREEFORM_MIXED_RE = /freeform options must be the only option/;
 
-import { toAskResult } from "../src/state/result.ts";
-import { getRenderableOptions } from "../src/state/selectors.ts";
+import { toAskResult } from "../src/result.ts";
 import {
 	applyNumberShortcut,
 	cancelFlow,
@@ -20,13 +18,14 @@ import {
 	dismissFlow,
 	enterOptionNoteMode,
 	enterQuestionNoteMode,
+	getRenderableOptions,
 	moveOption,
 	moveTab,
 	saveCustomAnswer,
 	saveNote,
 	submitCustomAnswer,
 	toggleCurrentMultiOption,
-} from "../src/state/transitions.ts";
+} from "../src/state.ts";
 import type { AskParams } from "../src/types.ts";
 
 function sampleParams(): AskParams {

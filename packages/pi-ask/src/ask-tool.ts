@@ -13,18 +13,14 @@ import {
 	successfulResponse,
 	validateParams,
 } from "./ask-tool-helpers.ts";
-import { getAskConfigStore } from "./config/store.ts";
-import type { RemoteAskRuntime } from "./remote-ask.ts";
+import { loadAskConfig } from "./config.ts";
+import { prepareAskParams } from "./normalize.ts";
 import { runRpcAskFlow } from "./rpc/controller.ts";
 import { AskParamsSchema } from "./schema.ts";
-import { prepareAskParams } from "./state/normalize.ts";
 import type { AskParams } from "./types.ts";
 import { runAskFlow } from "./ui/controller.ts";
 
-export function registerAskTool(
-	pi: ExtensionAPI,
-	remoteAsk?: RemoteAskRuntime
-) {
+export function registerAskTool(pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "ask_user",
 		label: "Ask User",
@@ -34,16 +30,8 @@ export function registerAskTool(
 		promptGuidelines: [...ASK_TOOL_PROMPT_GUIDELINES],
 		parameters: AskParamsSchema,
 		prepareArguments: (args) => prepareAskParams(args) as AskParams,
-		execute: (toolCallId, params, signal, onUpdate, ctx) =>
-			executeAskTool(
-				pi,
-				toolCallId,
-				params as AskParams,
-				signal,
-				onUpdate,
-				ctx,
-				remoteAsk
-			),
+		execute: (toolCallId, params, signal, _onUpdate, ctx) =>
+			executeAskTool(pi, toolCallId, params as AskParams, signal, ctx),
 		renderCall: renderAskToolCall,
 		renderResult: renderAskToolResult,
 	});
@@ -54,11 +42,10 @@ async function executeAskTool(
 	toolCallId: string,
 	params: AskParams,
 	signal: AbortSignal | undefined,
-	_onUpdate: unknown,
-	ctx: ExtensionContext,
-	remoteAsk?: RemoteAskRuntime
+	ctx: ExtensionContext
 ) {
-	const config = await getAskConfigStore().getConfig();
+	const settings = await loadAskConfig();
+	const { config } = settings;
 	const validation = validateParams(params, {
 		presentSingleAsMulti: config.behaviour.presentSingleAsMulti,
 	});
@@ -80,11 +67,7 @@ async function executeAskTool(
 	}
 	ctx.ui.setWorkingVisible(false);
 	try {
-		const result = await runAskFlow(ctx, params, {
-			remote: remoteAsk
-				? { runtime: remoteAsk, source: "tool", toolCallId }
-				: undefined,
-		});
+		const result = await runAskFlow(ctx, params, { settings });
 		return successfulResponse(result);
 	} finally {
 		ctx.ui.setWorkingVisible(true);

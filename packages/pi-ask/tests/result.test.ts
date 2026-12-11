@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { successfulResponse } from "../src/ask-tool-helpers.ts";
-import { renderResultText } from "../src/result.ts";
-import { createInitialState } from "../src/state/create.ts";
 import {
 	hasAnswerContent,
+	renderResultText,
 	summarizeResult,
 	toAskResult,
-} from "../src/state/result.ts";
+} from "../src/result.ts";
 import {
 	applyNumberShortcut,
 	confirmCurrentSelection,
+	createInitialState,
 	enterOptionNoteMode,
 	enterQuestionNoteMode,
 	moveOption,
@@ -18,7 +18,7 @@ import {
 	saveNote,
 	submitCustomAnswer,
 	toggleCurrentMultiOption,
-} from "../src/state/transitions.ts";
+} from "../src/state.ts";
 
 test("summarizeResult formats selected answers", () => {
 	let state = createInitialState({
@@ -617,11 +617,11 @@ test("elaboration summary includes answered custom text even without notes", () 
 	const result = toAskResult(state);
 
 	assert.equal(
-		summarizeResult(result),
+		summarizeResult(result).split("\n")[0],
 		'User asked to elaborate on question "What kind of ask_user showcase would you like?" after current answer "teeeel meee whyyyyy"'
 	);
 	assert.equal(
-		renderResultText(result),
+		renderResultText(result).split("\n")[0],
 		'User asked to elaborate on question "What kind of ask_user showcase would you like?" after current answer "teeeel meee whyyyyy"'
 	);
 	assert.deepEqual(result.elaboration?.items, []);

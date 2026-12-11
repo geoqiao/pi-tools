@@ -1,22 +1,36 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { after, before } from "node:test";
 import { findLatestPayloadInCurrentBranch } from "../src/ask-payload-store.ts";
-import { DEFAULT_ASK_CONFIG } from "../src/config/defaults.ts";
-import { getAskConfigStore } from "../src/config/store.ts";
 import {
 	ASK_PENDING_DISMISSED_ENTRY_TYPE,
 	findPendingAskToolCall,
 } from "../src/pending-ask.ts";
-import {
-	createRemoteAskRuntime,
-	PI_ASK_COMPLETED_EVENT,
-	PI_ASK_STARTED_EVENT,
-	PI_ASK_SUBMIT_EVENT,
-	type RemoteAskCompletedEvent,
-	type RemoteAskStartedEvent,
-} from "../src/remote-ask.ts";
 import { registerPendingAskResume } from "../src/resume-pending-ask.ts";
 import type { AskParams } from "../src/types.ts";
+
+const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+let agentDir: string;
+
+before(async () => {
+	agentDir = await mkdtemp(join(tmpdir(), "pi-ask-resume-"));
+	await writeFile(
+		join(agentDir, "eko24ive-pi-ask.json"),
+		JSON.stringify({ notifications: { enabled: false } })
+	);
+	process.env.PI_CODING_AGENT_DIR = agentDir;
+});
+
+after(async () => {
+	if (previousAgentDir === undefined) {
+		delete process.env.PI_CODING_AGENT_DIR;
+	} else {
+		process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+	}
+	await rm(agentDir, { recursive: true, force: true });
+});
 
 const CANVAS_RE = /Canvas/;
 
@@ -33,32 +47,6 @@ const params: AskParams = {
 		},
 	],
 };
-
-class TestEventBus {
-	readonly events: Array<{ channel: string; data: unknown }> = [];
-	private readonly handlers = new Map<string, Array<(data: unknown) => void>>();
-
-	emit(channel: string, data: unknown): void {
-		this.events.push({ channel, data });
-		for (const handler of this.handlers.get(channel) ?? []) {
-			handler(data);
-		}
-	}
-
-	on(channel: string, handler: (data: unknown) => void): () => void {
-		const handlers = this.handlers.get(channel) ?? [];
-		handlers.push(handler);
-		this.handlers.set(channel, handlers);
-		return () => {
-			this.handlers.set(
-				channel,
-				(this.handlers.get(channel) ?? []).filter(
-					(candidate) => candidate !== handler
-				)
-			);
-		};
-	}
-}
 
 function assistantMessage(content: unknown[], stopReason = "toolUse") {
 	return {
@@ -164,17 +152,14 @@ test("pending dismissal resolves automatic recovery but preserves manual replay"
 
 test("pending ask resume scans only startup, resume, and fork TUI events", () => {
 	let sessionStartHandler: ((event: any, ctx: any) => void) | undefined;
-	const remoteAsk = createRemoteAskRuntime(new TestEventBus() as never);
-	registerPendingAskResume(
-		{
-			on(event: string, handler: (event: any, ctx: any) => void) {
-				if (event === "session_start") {
-					sessionStartHandler = handler;
-				}
-			},
-		} as never,
-		remoteAsk
-	);
+
+	registerPendingAskResume({
+		on(event: string, handler: (event: any, ctx: any) => void) {
+			if (event === "session_start") {
+				sessionStartHandler = handler;
+			}
+		},
+	} as never);
 	assert(sessionStartHandler);
 
 	const branchReads: string[] = [];
@@ -206,36 +191,21 @@ test("pending ask resume scans only startup, resume, and fork TUI events", () =>
 	);
 
 	assert.deepEqual(branchReads, ["startup", "resume", "fork"]);
-	remoteAsk.disposeAll();
 });
 
 test("resumed submit persists one dismissal and delivers a canonical answer", {
 	timeout: 2000,
 }, async () => {
-	getAskConfigStore().setConfig(disabledNotificationConfig());
 	const branch: unknown[] = [askToolCall("call-1"), storedPayload("call-1")];
-	const bus = new TestEventBus();
-	const remoteAsk = createRemoteAskRuntime(bus as never);
+
 	let resolveDelivery: (() => void) | undefined;
 	const delivery = new Promise<void>((resolve) => {
 		resolveDelivery = resolve;
 	});
-	const harness = createResumeHarness(branch, remoteAsk, {
+	const harness = createResumeHarness(branch, {
 		idle: false,
+		keys: ["1", "\r"],
 		onSend: () => resolveDelivery?.(),
-	});
-
-	bus.on(PI_ASK_STARTED_EVENT, (data) => {
-		const started = data as RemoteAskStartedEvent;
-		bus.emit(PI_ASK_SUBMIT_EVENT, {
-			version: 1,
-			requestId: "submit-1",
-			flowId: started.flowId,
-			response: {
-				kind: "answer",
-				answers: { engine: { values: ["canvas"] } },
-			},
-		});
 	});
 
 	assert.equal(harness.start("resume"), undefined);
@@ -243,38 +213,20 @@ test("resumed submit persists one dismissal and delivers a canonical answer", {
 	assert.deepEqual(harness.dismissedToolCallIds, ["call-1"]);
 	assert.match(harness.sentMessages[0]?.text ?? "", CANVAS_RE);
 	assert.deepEqual(harness.sentMessages[0]?.options, { deliverAs: "followUp" });
-	assert.equal(
-		findEvent<RemoteAskCompletedEvent>(bus, PI_ASK_COMPLETED_EVENT).source,
-		"ask:resume"
-	);
-
-	remoteAsk.disposeAll();
-	getAskConfigStore().setConfig(DEFAULT_ASK_CONFIG);
 });
 
 test("resumed cancel persists one dismissal and does not reopen", {
 	timeout: 2000,
 }, async () => {
-	getAskConfigStore().setConfig(disabledNotificationConfig());
 	const branch: unknown[] = [askToolCall("call-1"), storedPayload("call-1")];
-	const bus = new TestEventBus();
-	const remoteAsk = createRemoteAskRuntime(bus as never);
+
 	let resolveCancellation: (() => void) | undefined;
 	const cancellation = new Promise<void>((resolve) => {
 		resolveCancellation = resolve;
 	});
-	const harness = createResumeHarness(branch, remoteAsk, {
+	const harness = createResumeHarness(branch, {
+		keys: ["\x1b"],
 		onDismissNotice: () => resolveCancellation?.(),
-	});
-
-	bus.on(PI_ASK_STARTED_EVENT, (data) => {
-		const started = data as RemoteAskStartedEvent;
-		bus.emit(PI_ASK_SUBMIT_EVENT, {
-			version: 1,
-			requestId: "cancel-1",
-			flowId: started.flowId,
-			response: { kind: "cancel" },
-		});
 	});
 
 	harness.start("startup");
@@ -285,46 +237,38 @@ test("resumed cancel persists one dismissal and does not reopen", {
 
 	assert.deepEqual(harness.dismissedToolCallIds, ["call-1"]);
 	assert.equal(harness.sentMessages.length, 0);
-	assert.equal(
-		bus.events.filter((event) => event.channel === PI_ASK_STARTED_EVENT).length,
-		1
-	);
-
-	remoteAsk.disposeAll();
-	getAskConfigStore().setConfig(DEFAULT_ASK_CONFIG);
+	assert.equal(harness.openCount(), 1);
 });
 
 function createResumeHarness(
 	branch: unknown[],
-	remoteAsk: ReturnType<typeof createRemoteAskRuntime>,
 	options: {
 		idle?: boolean;
+		keys: string[];
 		onDismissNotice?: () => void;
 		onSend?: (text: string, sendOptions: unknown) => void;
-	} = {}
+	}
 ) {
 	let sessionStartHandler: ((event: any, ctx: any) => void) | undefined;
 	const dismissedToolCallIds: string[] = [];
+	let opens = 0;
 	const sentMessages: Array<{ text: string; options: unknown }> = [];
 
-	registerPendingAskResume(
-		{
-			on(event: string, handler: (event: any, ctx: any) => void) {
-				if (event === "session_start") {
-					sessionStartHandler = handler;
-				}
-			},
-			appendEntry(customType: string, data: { toolCallId: string }) {
-				branch.push({ type: "custom", customType, data });
-				dismissedToolCallIds.push(data.toolCallId);
-			},
-			sendUserMessage(text: string, sendOptions: unknown) {
-				sentMessages.push({ text, options: sendOptions });
-				options.onSend?.(text, sendOptions);
-			},
-		} as never,
-		remoteAsk
-	);
+	registerPendingAskResume({
+		on(event: string, handler: (event: any, ctx: any) => void) {
+			if (event === "session_start") {
+				sessionStartHandler = handler;
+			}
+		},
+		appendEntry(customType: string, data: { toolCallId: string }) {
+			branch.push({ type: "custom", customType, data });
+			dismissedToolCallIds.push(data.toolCallId);
+		},
+		sendUserMessage(text: string, sendOptions: unknown) {
+			sentMessages.push({ text, options: sendOptions });
+			options.onSend?.(text, sendOptions);
+		},
+	} as never);
 	assert(sessionStartHandler);
 
 	const ctx = {
@@ -333,9 +277,12 @@ function createResumeHarness(
 		mode: "tui",
 		sessionManager: { getBranch: () => branch },
 		ui: {
-			custom(callback: (...args: any[]) => unknown) {
+			custom(
+				callback: (...args: any[]) => { handleInput(data: string): void }
+			) {
+				opens++;
 				return new Promise((resolve) => {
-					callback(
+					const component = callback(
 						{
 							requestRender() {
 								// Rendering is not needed for this lifecycle test.
@@ -345,6 +292,9 @@ function createResumeHarness(
 						{},
 						resolve
 					);
+					for (const key of options.keys) {
+						component.handleInput(key);
+					}
 				});
 			},
 			notify(message: string) {
@@ -361,23 +311,11 @@ function createResumeHarness(
 	return {
 		dismissedToolCallIds,
 		sentMessages,
+		openCount: () => opens,
 		start(reason: "startup" | "resume" | "fork") {
 			return sessionStartHandler?.({ type: "session_start", reason }, ctx);
 		},
 	};
-}
-
-function disabledNotificationConfig() {
-	return {
-		...DEFAULT_ASK_CONFIG,
-		notifications: { ...DEFAULT_ASK_CONFIG.notifications, enabled: false },
-	};
-}
-
-function findEvent<T>(bus: TestEventBus, channel: string): T {
-	const event = bus.events.find((candidate) => candidate.channel === channel);
-	assert(event);
-	return event.data as T;
 }
 
 function plainTheme() {

@@ -50,7 +50,6 @@ If the agent has already asked questions in plain text, run `/answer` in TUI mod
 | `/answer` | Extracts questions from the latest completed assistant message and opens an ask form |
 | `/answer:again` | Reopens the latest `/answer` form on the current branch |
 | `/ask:replay` | Reopens the latest real `ask_user` form on the current branch |
-| `/ask-settings` | Opens the settings overlay; `?` inside a form opens the same overlay |
 
 These commands are TUI-only. Replay is branch-aware and works with `/resume` and `/tree`. Closing a command-opened form does not start an agent turn; submitting or elaborating sends a normal user follow-up.
 
@@ -74,7 +73,7 @@ Both modes return normalized answers, but their interfaces differ:
 | Answers | Native single/multi selection and custom text | One real option or `Type something…`; type multiple choices as free-form text |
 | Previews and recommendations | Preview pane and recommendation subtitles | Details flattened into option text; canonical labels and values stay unchanged |
 | Notes and review | Question/option notes and final review tab | No notes or final review; submitting an option advances directly |
-| Settings and replay commands | Supported | TUI-only |
+| Extraction and replay commands | Supported | TUI-only |
 | Dismissal | Flow-level cancel/dismiss, with optional dirty-state confirmation | Dismissing a card or input skips that question; tool abort cancels the flow |
 
 RPC does not emulate checkbox cards, repeated multi-select dialogs, or custom preview panes. Unanswered questions remain unanswered, including those marked `required`: that field is advisory, not submission enforcement.
@@ -89,30 +88,28 @@ New sessions, extension reloads, non-TUI modes, and RPC do not trigger recovery.
 
 ## Settings
 
-Open `/ask-settings`, or press `?` inside the TUI form. You can adjust auto-submit, dirty-dismiss confirmation, review shortcut confirmation, single-as-multi presentation, footer hints, and notifications. Resetting defaults requires a guarded double press.
+Edit `~/.pi/agent/extensions/eko24ive-pi-ask.json` to configure behaviour, notifications, and the `/answer` extraction model. File edits apply when a new or replayed form opens. Older config files keep their supported settings, with defaults for missing or invalid fields. See the [configuration guide](docs/configuration.md) for fields and defaults.
 
-Settings save when the file is writable; failed saves revert the change and show a manual-edit message. Invalid files and load-time migrations do not rewrite user-owned configuration. The established upstream-compatible path remains:
+### What changes in 2.0
 
-```text
-~/.pi/agent/extensions/eko24ive-pi-ask.json
-```
+- Edit settings in JSON. The `/ask-settings` command, `?` overlay, and live settings updates were removed. Pi Ask reads existing files without rewriting them and uses built-in defaults when no config exists.
+- Keyboard shortcuts are fixed. Existing `keymaps` overrides and `schemaVersion` fields are ignored.
+- The local `@geoqiao/pi-ask:*` inter-extension event channels were removed. Interactive entry points are the Pi terminal form and RPC portable dialogs.
 
-For the complete config shape, defaults, keymap rules, notification channels, and extraction settings, use **[docs/configuration.md](docs/configuration.md)** rather than copying a second config example from this README. You can also ask your agent to configure pi-ask; it is instructed to read that guide first.
-
-### Handy default keys
+### Keyboard shortcuts
 
 | Key | Context | Action |
 |---|---|---|
 | `Tab` / `Shift+Tab` | Main flow | Next / previous question tab |
 | `↑` / `↓` | Main flow | Move between options |
 | `Enter` / `Space` | Main flow | Confirm / toggle |
+| `Esc` / `Ctrl+C` | Form | Cancel or close the editor / dismiss the form |
 | `1..9` | Options | Select or toggle by number |
 | `n` / `Shift+N` | Main flow | Add an option / question note |
 | `t` | Main flow | Change the current question type |
-| `?` | Form | Open settings |
 | `@` | Answer and note editors | Complete a file reference |
 
-In non-empty editors, arrows and `Tab` stay with the text. On the review tab, `1`, `2`, and `3` mean Submit, Elaborate, and Cancel; by default, each needs a second press. Destructive multi-to-single changes also require confirmation. The single-as-multi setting applies to new/replayed forms; `t` changes the active question. See [keymaps](docs/configuration.md#keymaps) for customization and the [contract](docs/contract.md#keyboard-behavior) for exact editing and cancellation behavior.
+In non-empty editors, arrows and `Tab` stay with the text. On the review tab, `1`, `2`, and `3` mean Submit, Elaborate, and Cancel; by default, each needs a second press. Destructive multi-to-single changes also require confirmation. The single-as-multi setting applies to new/replayed forms; `t` changes the active question. See the [contract](docs/contract.md#keyboard-behavior) for exact editing and cancellation behavior.
 
 <details>
 <summary>Feature screenshots</summary>
@@ -132,10 +129,9 @@ In non-empty editors, arrows and `Tab` stay with the text. On the review tab, `1
 
 | Guide | Contents |
 |---|---|
-| [Configuration](docs/configuration.md) | Settings, keymaps, notifications, and `/answer` extraction |
+| [Configuration](docs/configuration.md) | Settings, notifications, and `/answer` extraction |
 | [Contract](docs/contract.md) | Input/output, TUI/RPC behavior, replay, and recovery guarantees |
 | [Architecture](docs/architecture.md) | Module responsibilities and invariants |
-| [Remote events](docs/remote-events.md) | Trusted local inter-extension integration |
 | [Ask User skill](skills/ask-user/SKILL.md) | Compact decision boundary and on-demand interaction/evaluation references |
 
 The bundled skill is enabled by default when installed and can be disabled through `pi config`. Tool guidance remains available without it.

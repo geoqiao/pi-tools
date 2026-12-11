@@ -9,7 +9,6 @@ import {
 	findPendingAskToolCall,
 	type PendingAskToolCall,
 } from "./pending-ask.ts";
-import type { RemoteAskRuntime } from "./remote-ask.ts";
 import { runAskFlow } from "./ui/controller.ts";
 
 const REOPEN_REASONS: ReadonlySet<SessionStartEvent["reason"]> = new Set([
@@ -20,10 +19,7 @@ const REOPEN_REASONS: ReadonlySet<SessionStartEvent["reason"]> = new Set([
 const DISMISS_NOTICE =
 	"Unanswered ask_user form dismissed; use /ask:replay to reopen it.";
 
-export function registerPendingAskResume(
-	pi: ExtensionAPI,
-	remoteAsk: RemoteAskRuntime
-): void {
+export function registerPendingAskResume(pi: ExtensionAPI): void {
 	let reopening = false;
 
 	pi.on("session_start", (event, ctx) => {
@@ -38,7 +34,7 @@ export function registerPendingAskResume(
 
 		reopening = true;
 		queueMicrotask(() => {
-			reopenPendingAsk(pi, ctx, pendingAsk, remoteAsk)
+			reopenPendingAsk(pi, ctx, pendingAsk)
 				.catch((error) => {
 					ctx.ui.notify(
 						`Could not reopen unanswered ask_user form: ${formatError(error)}`,
@@ -55,8 +51,7 @@ export function registerPendingAskResume(
 async function reopenPendingAsk(
 	pi: Pick<ExtensionAPI, "appendEntry" | "sendUserMessage">,
 	ctx: ExtensionContext,
-	pendingAsk: PendingAskToolCall,
-	remoteAsk: RemoteAskRuntime
+	pendingAsk: PendingAskToolCall
 ): Promise<void> {
 	ctx.ui.notify(
 		`Reopening unanswered ask_user form: ${pendingAsk.params.questions.length} question(s).`,
@@ -66,13 +61,7 @@ async function reopenPendingAsk(
 
 	let result: Awaited<ReturnType<typeof runAskFlow>>;
 	try {
-		result = await runAskFlow(ctx, pendingAsk.params, {
-			remote: {
-				runtime: remoteAsk,
-				source: "ask:resume",
-				toolCallId: pendingAsk.toolCallId,
-			},
-		});
+		result = await runAskFlow(ctx, pendingAsk.params);
 	} finally {
 		ctx.ui.setWorkingVisible(true);
 	}

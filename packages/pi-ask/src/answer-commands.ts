@@ -18,8 +18,7 @@ import {
 	successfulResponse,
 	validateParams,
 } from "./ask-tool-helpers.ts";
-import { getAskConfigStore } from "./config/store.ts";
-import type { RemoteAskRuntime, RemoteAskSource } from "./remote-ask.ts";
+import { type AskConfig, loadAskConfig } from "./config.ts";
 import type { AskParams, AskResult } from "./types.ts";
 import { runAskFlow } from "./ui/controller.ts";
 
@@ -39,14 +38,11 @@ type ExtractionUiResult =
 	| { error: string }
 	| { params: AskParams };
 
-export function registerAnswerCommands(
-	pi: ExtensionAPI,
-	remoteAsk?: RemoteAskRuntime
-): void {
+export function registerAnswerCommands(pi: ExtensionAPI): void {
 	pi.registerCommand("answer", {
 		description:
 			"Extract questions from the latest assistant message into an ask form",
-		handler: async (_args, ctx) => runAnswerCommand(pi, ctx, remoteAsk),
+		handler: async (_args, ctx) => runAnswerCommand(pi, ctx),
 	});
 
 	pi.registerCommand("answer:again", {
@@ -56,9 +52,7 @@ export function registerAnswerCommands(
 				missingMessage:
 					"No previous /answer form found on this branch; use /answer first.",
 				noticePrefix: "Reopening previous /answer form on this branch",
-				remoteSource: "answer:again",
 				source: "answer-extraction",
-				remoteAsk,
 			}),
 	});
 
@@ -68,17 +62,14 @@ export function registerAnswerCommands(
 			runReplayCommand(pi, ctx, {
 				missingMessage: "No previous ask_user form found on this branch.",
 				noticePrefix: "Replaying previous ask_user form on this branch",
-				remoteSource: "ask:replay",
 				source: "tool",
-				remoteAsk,
 			}),
 	});
 }
 
 async function runAnswerCommand(
 	pi: ExtensionAPI,
-	ctx: ExtensionCommandContext,
-	remoteAsk?: RemoteAskRuntime
+	ctx: ExtensionCommandContext
 ): Promise<void> {
 	if (ctx.mode !== "tui") {
 		ctx.ui.notify("/answer requires interactive TUI mode.", "error");
@@ -91,7 +82,7 @@ async function runAnswerCommand(
 		return;
 	}
 
-	const config = await getAskConfigStore().getConfig();
+	const { config } = await loadAskConfig();
 	const selected = await selectExtractionModel(
 		ctx,
 		config.answer.extractionModels
@@ -125,8 +116,6 @@ async function runAnswerCommand(
 
 	await runAskAndSendSubmittedResult(pi, ctx, params, {
 		allowFreeform: true,
-		remoteAsk,
-		remoteSource: "answer",
 	});
 }
 
@@ -134,7 +123,7 @@ async function extractAndValidateAnswerParams(
 	ctx: ExtensionCommandContext,
 	assistant: AssistantTextSource,
 	selected: ExtractionSelection,
-	config: Awaited<ReturnType<ReturnType<typeof getAskConfigStore>["getConfig"]>>
+	config: AskConfig
 ): Promise<AskParams | undefined> {
 	const extraction = await withHiddenWorkingRow(ctx, () =>
 		runExtractionUi(ctx, assistant, selected, config)
@@ -174,7 +163,7 @@ function runExtractionUi(
 	ctx: ExtensionCommandContext,
 	assistant: AssistantTextSource,
 	selected: ExtractionSelection,
-	config: Awaited<ReturnType<ReturnType<typeof getAskConfigStore>["getConfig"]>>
+	config: AskConfig
 ): Promise<ExtractionUiResult> {
 	return ctx.ui.custom<ExtractionUiResult>((tui, theme, _keybindings, done) => {
 		let completed = false;
@@ -251,8 +240,6 @@ async function runReplayCommand(
 	options: {
 		missingMessage: string;
 		noticePrefix: string;
-		remoteAsk?: RemoteAskRuntime;
-		remoteSource: RemoteAskSource;
 		source: AskPayloadSource;
 	}
 ): Promise<void> {
@@ -276,8 +263,6 @@ async function runReplayCommand(
 	);
 	await runAskAndSendSubmittedResult(pi, ctx, lookup.data.params, {
 		allowFreeform: options.source === "answer-extraction",
-		remoteAsk: options.remoteAsk,
-		remoteSource: options.remoteSource,
 	});
 }
 
@@ -287,17 +272,10 @@ async function runAskAndSendSubmittedResult(
 	params: AskParams,
 	options: {
 		allowFreeform: boolean;
-		remoteAsk?: RemoteAskRuntime;
-		remoteSource: RemoteAskSource;
 	}
 ): Promise<void> {
 	const result = await withHiddenWorkingRow(ctx, () =>
-		runAskFlow(ctx, params, {
-			allowFreeform: options.allowFreeform,
-			remote: options.remoteAsk
-				? { runtime: options.remoteAsk, source: options.remoteSource }
-				: undefined,
-		})
+		runAskFlow(ctx, params, { allowFreeform: options.allowFreeform })
 	);
 	if (result.cancelled) {
 		ctx.ui.notify("Ask form cancelled.", "info");
