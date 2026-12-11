@@ -2,11 +2,11 @@
 
 Guidance for agents working in this monorepo.
 
-## Packages
+## Maintenance scope
 
-- `packages/pi-ask` — `@geoqiao/pi-ask`; follow its package-local `AGENTS.md`.
-- `packages/paseo-btw` — `@geoqiao/paseo-btw`; keep the Pi extension, CLI launcher, and portable Skill behavior aligned.
-- `packages/pi-usage` — `@geoqiao/pi-usage`; source retrieval may use the network, but collected usage must never be uploaded. Keep HTML self-contained; preserve vendored parser attribution and price provenance.
+- Maintain only `packages/pi-ask` (`@geoqiao/pi-ask`). Follow its package-local `AGENTS.md`.
+- `packages/paseo-btw` and `packages/pi-usage` are retired and kept for existing users and historical reference. Change them only on explicit request.
+- Preserve `pi-usage` privacy and provenance when reviewing historical behavior or carrying out an authorized change. Source retrieval may use the network. Collected usage must never be uploaded. Keep HTML self-contained and retain vendored parser attribution and price provenance.
 
 The packages are published independently. Do not introduce runtime coupling between them unless a
 task explicitly requires it.
