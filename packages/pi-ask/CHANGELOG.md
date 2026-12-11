@@ -1,3 +1,9 @@
+## 1.3.6
+
+### Patch Changes
+
+- 70feb34: Keep deselected custom text as a draft when switching to single-select, and ignore empty or whitespace-only notes when deciding whether a question needs clarification.
+
 ## 1.3.5
 
 ### Patch Changes
