@@ -1,7 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { emptyAnswer, saveCustomText, setSingleSelection } from "../answers.ts";
 import { toAskResult } from "../result.ts";
-import { updateAnswer } from "../state.ts";
+import { getAnswer, updateAnswer } from "../state.ts";
 import type {
 	AskDisplayOption,
 	AskQuestion,
@@ -59,7 +59,7 @@ async function askQuestion(
 	if (selected === undefined) {
 		return EMPTY_ANSWER;
 	}
-	const existing = state.answers[question.id] ?? EMPTY_ANSWER;
+	const existing = getAnswer(state, question.id) ?? EMPTY_ANSWER;
 	if (selected === TYPE_SOMETHING_LABEL) {
 		const placeholder =
 			question.type === "multi"

@@ -2,6 +2,7 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 
 const LEADING_WHITESPACE_PATTERN = /^\s*/;
 const WORD_SPLIT_PATTERN = /\s+/;
+const WIDE_HAN_WORD_PATTERN = /^[\u3400-\u4dbf\u4e00-\u9fff]+$/u;
 
 export function wrapText(text: string, width: number): string[] {
 	return text
@@ -57,6 +58,15 @@ function wrapParagraph(text: string, width: number): string[] {
 
 function breakLongWord(word: string, width: number): string[] {
 	const chunks: string[] = [];
+	// These Han characters each occupy two cells and cannot combine with each other.
+	if (width >= 1 && WIDE_HAN_WORD_PATTERN.test(word)) {
+		const charactersPerLine = Math.max(1, Math.floor(width / 2));
+		for (let index = 0; index < word.length; index += charactersPerLine) {
+			chunks.push(word.slice(index, index + charactersPerLine));
+		}
+		return chunks;
+	}
+
 	let current = "";
 
 	for (const char of Array.from(word)) {

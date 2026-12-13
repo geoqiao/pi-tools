@@ -1,5 +1,6 @@
 import {
 	emptyAnswer,
+	getOwnAnswer,
 	isAnswerAnswered,
 	isAnswerEmpty,
 	isOptionSelected,
@@ -277,7 +278,7 @@ export function saveCustomAnswer(
 	);
 	if (
 		question.type === "multi" ||
-		!(submit && isAnswerAnswered(nextState.answers[question.id]))
+		!(submit && isQuestionAnswered(nextState, question.id))
 	) {
 		return nextState;
 	}
@@ -342,12 +343,11 @@ export function cycleCurrentQuestionType(
 	const nextType = getNextQuestionType(question);
 	const answer = getAnswer(state, question.id);
 	const requiresConfirmation =
-		nextType === "single" && countCommittedAnswers(answer) > 1;
+		nextType !== "multi" && countCommittedAnswers(answer) > 1;
 	if (requiresConfirmation && !options.confirmed) {
 		return {
 			needsConfirmation: true,
-			notice:
-				"Switching to single-select will clear selected options for this question. Press the type key again to confirm.",
+			notice: `Switching to ${nextType === "preview" ? "single-answer preview" : "single-select"} will clear selected options for this question. Press the type key again to confirm.`,
 			state,
 		};
 	}
@@ -514,7 +514,7 @@ export function getAnswer(
 	state: AskState,
 	questionId: string
 ): AskStateAnswer | undefined {
-	return state.answers[questionId];
+	return getOwnAnswer(state.answers, questionId);
 }
 
 export function getQuestionNote(

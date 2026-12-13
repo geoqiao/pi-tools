@@ -150,6 +150,41 @@ test("pending dismissal resolves automatic recovery but preserves manual replay"
 	);
 });
 
+test("pending recovery restores the newest valid payload for the same call in full", () => {
+	const old = {
+		title: "Original",
+		questions: [
+			{
+				id: "engine",
+				prompt: "Old question?",
+				type: "preview" as const,
+				options: [{ value: "canvas", label: "Canvas", preview: "Old preview" }],
+			},
+		],
+	};
+	const latest = {
+		title: "Revised",
+		questions: [
+			{
+				...old.questions[0],
+				prompt: "New question?",
+				options: [{ value: "svg", label: "SVG", preview: "New preview" }],
+			},
+		],
+	};
+	const branch = [
+		askToolCall("preview-call", old),
+		storedPayload("preview-call", old),
+		storedPayload("preview-call", latest),
+		storedPayload("preview-call", { questions: [] }),
+		storedPayload("different-call"),
+	];
+	assert.deepEqual(findPendingAskToolCall(scannerContext(branch)), {
+		params: latest,
+		toolCallId: "preview-call",
+	});
+});
+
 test("pending ask resume scans only startup, resume, and fork TUI events", () => {
 	let sessionStartHandler: ((event: any, ctx: any) => void) | undefined;
 

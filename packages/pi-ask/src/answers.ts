@@ -10,6 +10,13 @@ export interface ExtraOptionNote {
 	note: string;
 }
 
+export function getOwnAnswer<T>(
+	answers: Record<string, T>,
+	questionId: string
+): T | undefined {
+	return Object.hasOwn(answers, questionId) ? answers[questionId] : undefined;
+}
+
 export function emptyAnswer(): AskStateAnswer {
 	return { selected: [] };
 }

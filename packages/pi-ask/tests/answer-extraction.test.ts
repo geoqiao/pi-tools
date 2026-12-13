@@ -3,6 +3,7 @@ import test from "node:test";
 import {
 	collectExtractionBusinessIssues,
 	createExtractionContext,
+	extractAskParams,
 	extractionCandidateFromContent,
 	parseExtractionCandidate,
 	repairExtractionParams,
@@ -166,6 +167,61 @@ test("repairExtractionParams drops generic conversational prompts", () => {
 	});
 
 	assert.deepEqual(repaired.questions, []);
+});
+
+test("extraction repair retains distinct long choices across Chinese and English prompts", async () => {
+	const choice = {
+		value: "managed",
+		label: "Use the managed deployment with automatic rollbacks",
+	};
+	const questions = [
+		{ id: "chinese", prompt: "请选择部署方式", options: [choice] },
+		{ id: "mixed", prompt: "请选择 deployment 方式", options: [choice] },
+		{ id: "english", prompt: "Which deployment method?", options: [choice] },
+		{
+			id: "chinese_option",
+			prompt: "请选择部署方式",
+			options: [
+				{ value: "managed", label: "使用有自动回滚功能的托管部署方案" },
+			],
+		},
+	];
+	const params = {
+		questions: [
+			...questions,
+			{
+				id: "generic",
+				prompt: "How can I help you today?",
+				options: [{ value: "help", label: "Help me" }],
+			},
+			{
+				id: "restated",
+				prompt: "Which deployment method?",
+				options: [{ value: "repeat", label: "Which deployment method?" }],
+			},
+		],
+	};
+	// A generic prompt and a real restatement force the post-retry repair path.
+	const result = await extractAskParams({
+		assistantText: "Choose a deployment method.",
+		model: model("mock", "mock"),
+		retries: 1,
+		timeoutMs: 1000,
+		complete: () =>
+			Promise.resolve({
+				stopReason: "toolUse",
+				content: [
+					{
+						type: "toolCall",
+						id: "extract-1",
+						name: "ask_user",
+						arguments: params,
+					},
+				],
+			} as never),
+	});
+	assert.deepEqual(result, { questions });
+	assert.deepEqual(collectExtractionBusinessIssues({ questions }), []);
 });
 
 test("selectExtractionModel validates fallback model auth", async () => {

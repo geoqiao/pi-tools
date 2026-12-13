@@ -1,6 +1,7 @@
 import {
 	cloneResultAnswer,
 	getExtraOptionNotes,
+	getOwnAnswer,
 	hasAnswerNotes,
 	isAnswerAnswered,
 	isAnswerEmpty,
@@ -19,7 +20,7 @@ import {
 	SUBMITTED_SUMMARY,
 } from "./constants/text.ts";
 import { formatElaborationLines, formatResultLines } from "./result-format.ts";
-import { getQuestionOptionByValue } from "./state.ts";
+import { getAnswer, getQuestionOptionByValue } from "./state.ts";
 import type {
 	AskContinuationPayload,
 	AskElaborationPayload,
@@ -78,7 +79,7 @@ export function summarizeResult(result: AskResult): string {
 }
 
 export function hasAnswerContent(state: AskState, questionId: string): boolean {
-	const answer = state.answers[questionId];
+	const answer = getAnswer(state, questionId);
 	return !!answer && !isAnswerEmpty(answer);
 }
 
@@ -90,38 +91,43 @@ function serializeContinuation(
 	const affectedQuestionIds = [
 		...new Set(items.map((item) => item.question.id)),
 	];
-	const preservedAnswers: AskContinuationPayload["preservedAnswers"] = {};
-	const questionStates: AskContinuationPayload["questionStates"] = {};
+	const preservedAnswers = new Map<string, AskResultAnswer>();
+	const questionStates = new Map<
+		string,
+		AskContinuationPayload["questionStates"][string]
+	>();
 
 	for (const question of state.questions) {
-		const committedAnswer = answers[question.id];
-		const answered = !!committedAnswer;
+		const committedAnswer = getOwnAnswer(answers, question.id);
 
 		if (affectedQuestionIds.includes(question.id)) {
-			questionStates[question.id] = { status: "needs_clarification" };
+			questionStates.set(question.id, { status: "needs_clarification" });
 			continue;
 		}
 
-		if (answered) {
-			preservedAnswers[question.id] = cloneResultAnswer(committedAnswer);
-			questionStates[question.id] = { status: "answered" };
+		if (committedAnswer) {
+			preservedAnswers.set(question.id, cloneResultAnswer(committedAnswer));
+			questionStates.set(question.id, { status: "answered" });
 			continue;
 		}
 
-		questionStates[question.id] = { status: "unanswered" };
+		questionStates.set(question.id, { status: "unanswered" });
 	}
 
 	return {
 		affectedQuestionIds,
-		preservedAnswers,
-		questionStates,
+		preservedAnswers: Object.fromEntries(preservedAnswers),
+		questionStates: Object.fromEntries(questionStates),
 		strategy: "refine_only",
 	};
 }
 
 function serializeElaboration(state: AskState): AskElaborationPayload {
 	const items = state.questions.flatMap((question) =>
-		serializeElaborationItemsForQuestion(question, state.answers[question.id])
+		serializeElaborationItemsForQuestion(
+			question,
+			getAnswer(state, question.id)
+		)
 	);
 
 	return {

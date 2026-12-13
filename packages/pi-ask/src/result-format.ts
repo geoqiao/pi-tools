@@ -1,4 +1,4 @@
-import { isCustomOnlyAnswer } from "./answers.ts";
+import { getOwnAnswer, isCustomOnlyAnswer } from "./answers.ts";
 import { ELABORATED_SUMMARY } from "./constants/text.ts";
 import type { AskResult } from "./types.ts";
 
@@ -10,9 +10,7 @@ export function formatResultLines(
 	const summary = mode === "summary";
 	let hasPresentationOverride = false;
 	for (const { id, label, type, presentedType } of result.questions) {
-		const answer = Object.hasOwn(result.answers, id)
-			? result.answers[id]
-			: undefined;
+		const answer = getOwnAnswer(result.answers, id);
 		lines.push(formatAnswer(label, answer, summary));
 		if (answer) {
 			hasPresentationOverride ||= Boolean(
@@ -97,7 +95,7 @@ export function formatElaborationLines(
 
 	const answerLines = result.questions
 		.map((question) => {
-			const answer = result.answers[question.id];
+			const answer = getOwnAnswer(result.answers, question.id);
 			return answer?.labels.length
 				? `User asked to elaborate on question ${quote(question.prompt)} after current answer ${quote(answer.labels.join(", "))}`
 				: undefined;

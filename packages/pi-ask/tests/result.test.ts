@@ -42,6 +42,28 @@ test("summarizeResult formats selected answers", () => {
 	assert.equal(renderResultText(result), "✓ Style: Rich");
 });
 
+test("elaborate preserves answered __proto__ and treats other inherited IDs as unanswered", () => {
+	let state = createInitialState({
+		questions: ["__proto__", "toString", "constructor"].map((id) => ({
+			id,
+			prompt: id,
+			options: [{ value: "a", label: "A" }],
+		})),
+	});
+	assert.equal(hasAnswerContent(state, "__proto__"), false);
+	state = applyNumberShortcut(state, 1);
+	state = moveTab(state, -1);
+	const result = toAskResult({ ...state, mode: "elaborate" });
+	assert.deepEqual(result.continuation?.questionStates, {
+		["__proto__"]: { status: "answered" },
+		toString: { status: "unanswered" },
+		constructor: { status: "unanswered" },
+	});
+	assert.deepEqual(result.continuation?.preservedAnswers, result.answers);
+	assert(summarizeResult(result).includes("after current answer"));
+	assert(renderResultText(result).includes("Preserved answer"));
+});
+
 test("submitted results surface unanswered questions without serializing answers", () => {
 	let state = createInitialState({
 		questions: [
