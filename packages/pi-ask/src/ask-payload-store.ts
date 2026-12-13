@@ -33,15 +33,16 @@ export function appendAskPayload(
 
 export function findLatestPayloadInCurrentBranch(
 	ctx: Pick<ExtensionContext, "sessionManager">,
-	source: AskPayloadSource
+	source: AskPayloadSource,
+	sourceEntryId?: string
 ): { data?: AskPayloadEntryData; invalidMatchFound: boolean } {
 	let invalidMatchFound = false;
 	for (const entry of [...ctx.sessionManager.getBranch()].reverse()) {
-		if (!isAskPayloadEntry(entry)) {
+		if (!(isAskPayloadEntry(entry) && entry.data?.source === source)) {
 			continue;
 		}
 		const data = entry.data;
-		if (data?.source !== source) {
+		if (sourceEntryId !== undefined && data.sourceEntryId !== sourceEntryId) {
 			continue;
 		}
 		if (isValidAskPayloadData(data)) {
@@ -57,19 +58,7 @@ export function findPayloadForSourceEntry(
 	sourceEntryId: string,
 	source: AskPayloadSource
 ): AskPayloadEntryData | undefined {
-	for (const entry of [...ctx.sessionManager.getBranch()].reverse()) {
-		if (!isAskPayloadEntry(entry)) {
-			continue;
-		}
-		const data = entry.data;
-		if (data?.source !== source || data.sourceEntryId !== sourceEntryId) {
-			continue;
-		}
-		if (isValidAskPayloadData(data)) {
-			return data;
-		}
-	}
-	return;
+	return findLatestPayloadInCurrentBranch(ctx, source, sourceEntryId).data;
 }
 
 function isAskPayloadEntry(entry: unknown): entry is {

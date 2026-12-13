@@ -22,6 +22,7 @@ import {
 	moveOption,
 	moveTab,
 	saveCustomAnswer,
+	saveEditorDraft,
 	saveNote,
 	submitCustomAnswer,
 	toggleCurrentMultiOption,
@@ -447,6 +448,92 @@ test("question type hotkey requires confirmation before clearing multi answers",
 	assert.equal(state.questions[0].type, "single");
 	assert.equal(state.questions[0].presentedType, undefined);
 	assert.equal(state.answers.lang, undefined);
+});
+
+test("preview round trip preserves notes and lets a saved custom draft be restored after clearing selections", () => {
+	let state = createInitialState({
+		questions: [
+			{
+				id: "q1",
+				type: "preview",
+				prompt: "Pick one",
+				options: [
+					{ value: "a", label: "A", preview: "Preview A" },
+					{ value: "b", label: "B", preview: "Preview B" },
+				],
+			},
+		],
+	});
+	const preview = state.questions[0];
+	state = cycleCurrentQuestionType(state).state;
+	state = applyNumberShortcut(state, 1);
+	state = applyNumberShortcut(state, 2);
+	state = saveEditorDraft(applyNumberShortcut(state, 3), "saved draft");
+	state = applyNumberShortcut(state, 3);
+	state = saveNote(enterQuestionNoteMode(state, "q1"), "question note");
+	state = saveNote(enterOptionNoteMode(state, "q1", "a"), "option note");
+
+	const multiple = state;
+	assert.deepEqual(multiple.questions[0], {
+		...preview,
+		type: "multi",
+		requestedType: "preview",
+		presentedType: "multi",
+	});
+	const draft = {
+		selected: [],
+		customText: "saved draft",
+		customSelected: undefined,
+		note: "question note",
+		optionNotes: { a: "option note" },
+	};
+	assert.deepEqual(multiple.answers.q1, {
+		...draft,
+		selected: [
+			{ value: "a", label: "A", index: 1 },
+			{ value: "b", label: "B", index: 2 },
+		],
+	});
+	const unconfirmed = cycleCurrentQuestionType(multiple);
+	assert.equal(unconfirmed.needsConfirmation, true);
+	assert.equal(unconfirmed.state, multiple);
+
+	const confirmed = cycleCurrentQuestionType(multiple, { confirmed: true });
+	assert.equal(confirmed.needsConfirmation, false);
+	assert.deepEqual(confirmed.state.questions[0], {
+		...preview,
+		requestedType: "preview",
+		presentedType: undefined,
+	});
+	assert.deepEqual(confirmed.state.answers, { q1: draft });
+	assert.deepEqual(toAskResult(confirmed.state).answers.q1, {
+		values: [],
+		labels: [],
+		indices: [],
+		customText: undefined,
+		note: "question note",
+		optionNotes: undefined,
+	});
+
+	state = applyNumberShortcut(multiple, 3);
+	state = cycleCurrentQuestionType(state, { confirmed: true }).state;
+	assert.deepEqual(state.answers.q1, { ...draft, customSelected: true });
+
+	state = applyNumberShortcut(confirmed.state, 3);
+	state = submitCustomAnswer(
+		state,
+		confirmed.state.answers.q1.customText ?? ""
+	);
+	state = confirmCurrentSelection(state);
+	assert.equal(state.completed, true);
+	assert.deepEqual(toAskResult(state).answers.q1, {
+		values: ["saved draft"],
+		labels: ["saved draft"],
+		indices: [],
+		customText: "saved draft",
+		note: "question note",
+		optionNotes: undefined,
+	});
 });
 
 test("confirmed multi-to-single type change leaves deselected custom text as a draft", () => {

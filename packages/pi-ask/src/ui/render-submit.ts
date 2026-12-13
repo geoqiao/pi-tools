@@ -8,6 +8,7 @@ import {
 	shouldRenderAnswersIndividually,
 	toReviewAnswer,
 } from "../result.ts";
+import { getAnswer } from "../state.ts";
 import type { AskState } from "../types.ts";
 import {
 	mergeColumns,
@@ -67,7 +68,7 @@ function renderSubmitReviewLines(
 		pushWrappedText(lines, question.label, width, theme, "text", " ", " ");
 		const answer = toReviewAnswer(
 			question,
-			state.answers[question.id],
+			getAnswer(state, question.id),
 			state.activeSubmitActionIndex === 1
 		);
 		if (answer) {

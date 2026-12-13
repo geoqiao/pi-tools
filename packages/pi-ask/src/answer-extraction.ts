@@ -203,6 +203,8 @@ async function runExtractionAttempt(options: {
 
 const MAX_EXTRACTED_OPTIONS_PER_QUESTION = 4;
 const CODE_FENCE_PATTERN = /^```(?:[a-zA-Z0-9_-]+)?\s*\n([\s\S]*?)\n```\s*$/;
+const NON_ASCII_WORD_PATTERN = /[^a-z0-9]+/g;
+const NON_UNICODE_WORD_PATTERN = /[^\p{L}\p{M}\p{N}]+/gu;
 
 type ParsedExtraction =
 	| { ok: true; params: AskParams; issues: string[] }
@@ -347,10 +349,11 @@ function optionRestatesQuestion(
 	if (!label) {
 		return false;
 	}
-	const normalizedLabel = normalizeText(label);
-	const normalizedPrompt = normalizeText(prompt);
+	const normalizedLabel = normalizeText(label, NON_UNICODE_WORD_PATTERN);
+	const normalizedPrompt = normalizeText(prompt, NON_UNICODE_WORD_PATTERN);
 	return (
 		normalizedLabel.length > 8 &&
+		normalizedPrompt.length > 0 &&
 		(normalizedPrompt.includes(normalizedLabel) ||
 			normalizedLabel.includes(normalizedPrompt))
 	);
@@ -367,11 +370,11 @@ function isGenericConversationalPrompt(prompt: string): boolean {
 	].some((phrase) => normalized.includes(phrase));
 }
 
-function normalizeText(value: string): string {
-	return value
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, " ")
-		.trim();
+function normalizeText(
+	value: string,
+	nonWordPattern = NON_ASCII_WORD_PATTERN
+): string {
+	return value.toLowerCase().replace(nonWordPattern, " ").trim();
 }
 
 export function createExtractionContext(

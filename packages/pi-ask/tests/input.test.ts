@@ -21,6 +21,41 @@ const params = { questions: [question] };
 const ESC = "\x1b";
 const CTRL_C = "\u0003";
 
+for (const id of ["toString", "constructor", "valueOf", "__proto__"]) {
+	test(`a one-option form handles the question ID ${id}`, {
+		timeout: 1000,
+	}, async () => {
+		const form = openForm({ questions: [{ ...question, id }] });
+		assert(
+			form.component.render(80).some((line) => line.includes("Question?"))
+		);
+		form.component.handleInput("\t");
+		assert(
+			form.component.render(80).some((line) => line.includes("unanswered"))
+		);
+		form.component.handleInput("1");
+		form.component.handleInput("1");
+		const unanswered = await form.result;
+		assert.equal(unanswered.questions[0]?.id, id);
+		assert.deepEqual(unanswered.answers, {});
+
+		const answered = openForm({ questions: [{ ...question, id }] });
+		for (const key of ["1", "1", "1"]) {
+			answered.component.handleInput(key);
+		}
+		assert.deepEqual((await answered.result).answers, {
+			[id]: {
+				values: ["a"],
+				labels: ["A"],
+				indices: [1],
+				customText: undefined,
+				note: undefined,
+				optionNotes: undefined,
+			},
+		});
+	});
+}
+
 test("arrows and tab navigate from empty editors and stay in editors with text", () => {
 	const state = createInitialState(params);
 	const keys = [
@@ -146,6 +181,47 @@ test("auto-submit and single-press review each complete through number keys", {
 	manual.component.handleInput("1");
 	manual.component.handleInput("1");
 	assert.deepEqual((await manual.result).answers.q1.values, ["a"]);
+});
+
+test("preview confirmation is cancelled by moving, then clears both answers when repeated", {
+	timeout: 1000,
+}, async () => {
+	const { component, result } = openForm({
+		questions: [
+			{
+				...question,
+				type: "preview",
+				options: [
+					{ value: "a", label: "A", preview: "Preview A" },
+					{ value: "b", label: "B", preview: "Preview B" },
+				],
+			},
+		],
+	});
+	const rendered = () => component.render(80).join("\n");
+	const notice = "Switching to single-answer preview";
+	for (const key of ["t", "1", "2", "t"]) {
+		component.handleInput(key);
+	}
+	assert(rendered().includes(notice));
+	assert.equal(rendered().split("[x]").length - 1, 2);
+
+	component.handleInput("\x1b[A");
+	component.handleInput("t");
+	assert(rendered().includes(notice));
+	assert.equal(rendered().split("[x]").length - 1, 2);
+
+	component.handleInput("t");
+	assert(!rendered().includes("[x]"));
+	for (const key of ["\t", "1", "1"]) {
+		component.handleInput(key);
+	}
+	const submitted = await result;
+	assert.equal(submitted.cancelled, false);
+	assert.deepEqual(submitted.questions, [
+		{ id: "q1", label: "Q1", prompt: "Question?", type: "preview" },
+	]);
+	assert.deepEqual(submitted.answers, {});
 });
 
 test("dirty-dismiss notice stays on its tab and requires repeating the same action", {
