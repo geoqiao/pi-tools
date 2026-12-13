@@ -146,21 +146,21 @@ does not install or release the others.
 
 ## Development
 
-Requires Node.js and [pnpm](https://pnpm.io/).
+Requires Node.js and [Bun](https://bun.com/).
 
 ```bash
-pnpm install
-pnpm test
-pnpm typecheck
-pnpm pack:check
+bun install
+bun run test
+bun run typecheck
+bun run pack:check
 ```
 
 Run a focused check with a package filter:
 
 ```bash
-pnpm --filter @geoqiao/pi-ask test
-pnpm --filter @geoqiao/paseo-btw test
-pnpm --filter @geoqiao/pi-usage test
+bun run --filter @geoqiao/pi-ask test
+bun run --filter @geoqiao/paseo-btw test
+bun run --filter @geoqiao/pi-usage test
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full contribution and release workflow.
@@ -171,7 +171,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full contribution and release wor
 independently. Add a changeset for user-facing package changes:
 
 ```bash
-pnpm changeset
+bun run changeset
 ```
 
 Publishing runs through the repository's GitHub Actions release workflow and npm trusted

@@ -34,7 +34,7 @@ Optimize for:
 ## Tech stack
 
 - TypeScript
-- pnpm
+- Bun
 - Biome
 - pi extension APIs from `@earendil-works/pi-coding-agent`
 - TUI components from `@earendil-works/pi-tui`
@@ -42,14 +42,14 @@ Optimize for:
 
 ## Commands
 
-Run these scripts from this package or use `pnpm --filter @geoqiao/pi-ask <script>` from the workspace root.
+Run these scripts from this package or use `bun run --filter @geoqiao/pi-ask <script>` from the workspace root.
 
-- `pnpm check` runs read-only Ultracite checks.
-- `pnpm check:ci` runs read-only Biome CI checks.
-- `pnpm typecheck` runs the TypeScript checker.
-- `pnpm test` runs the Node test suite.
-- `pnpm pack:check` previews package contents.
-- `pnpm format`, `pnpm lint`, and `pnpm fix` can write changes.
+- `bun run check` runs read-only Ultracite checks.
+- `bun run check:ci` runs read-only Biome CI checks.
+- `bun run typecheck` runs the TypeScript checker.
+- `bun run test` runs the Node test suite.
+- `bun run pack:check` previews package contents.
+- `bun run format`, `bun run lint`, and `bun run fix` can write changes.
 
 Load the extension locally with `pi -e ./src/index.ts`.
 

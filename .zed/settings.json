@@ -6,9 +6,11 @@
     "TypeScript": {
       "formatter": {
         "external": {
-          "command": "pnpm",
+          "command": "bun",
           "arguments": [
-            "exec",
+            "run",
+            "--cwd",
+            "packages/pi-ask",
             "biome",
             "format",
             "--stdin-file-path",
@@ -28,9 +30,11 @@
     "JSON": {
       "formatter": {
         "external": {
-          "command": "pnpm",
+          "command": "bun",
           "arguments": [
-            "exec",
+            "run",
+            "--cwd",
+            "packages/pi-ask",
             "biome",
             "format",
             "--stdin-file-path",
@@ -42,9 +46,11 @@
     "JSONC": {
       "formatter": {
         "external": {
-          "command": "pnpm",
+          "command": "bun",
           "arguments": [
-            "exec",
+            "run",
+            "--cwd",
+            "packages/pi-ask",
             "biome",
             "format",
             "--stdin-file-path",

@@ -48,6 +48,6 @@
     "test": "node --test tests/*.test.ts",
     "test:live": "node scripts/live-check.mjs",
     "typecheck": "tsc -p tsconfig.json",
-    "pack:check": "pnpm pack --dry-run"
+    "pack:check": "npm pack --dry-run"
   }
 }

@@ -129,8 +129,8 @@ See the [portable Skill](skills/paseo-btw/SKILL.md) for model-mediated launch, s
 From the monorepo root:
 
 ```bash
-pnpm --filter @geoqiao/paseo-btw test
-pnpm --filter @geoqiao/paseo-btw pack:check
+bun run --filter @geoqiao/paseo-btw test
+bun run --filter @geoqiao/paseo-btw pack:check
 ```
 
 To install the local Skill into supported clients:

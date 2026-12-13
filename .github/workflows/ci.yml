@@ -17,33 +17,32 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: lts/*
-          cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: bun install --frozen-lockfile
 
       - name: Biome CI
-        run: pnpm check:ci
+        run: bun run check:ci
 
       - name: Typecheck
-        run: pnpm typecheck
+        run: bun run typecheck
 
       - name: Test
-        run: pnpm test
+        run: bun run test
 
       - name: Install browser for synthetic report checks
-        run: pnpm --filter @geoqiao/pi-usage exec playwright install --with-deps --only-shell chromium
+        run: bun run --cwd packages/pi-usage playwright install --with-deps --only-shell chromium
 
       - name: Check synthetic usage reports in Chromium
         timeout-minutes: 5
-        run: pnpm --filter @geoqiao/pi-usage browser:test
+        run: bun run --filter @geoqiao/pi-usage browser:test
 
       - name: Package dry runs
-        run: pnpm pack:check
+        run: bun run pack:check

@@ -336,9 +336,9 @@ pi install ./packages/pi-usage
 ```
 
 ```bash
-pnpm --filter @geoqiao/pi-usage test
-pnpm --filter @geoqiao/pi-usage typecheck
-pnpm --filter @geoqiao/pi-usage pack:check
+bun run --filter @geoqiao/pi-usage test
+bun run --filter @geoqiao/pi-usage typecheck
+bun run --filter @geoqiao/pi-usage pack:check
 ```
 
 这是无构建的 JavaScript 包。`typecheck` 执行语法检查和未修改上游文件的哈希验证，不是 TypeScript 类型推导。测试覆盖计价、分位、隐私、CSV / HTML 安全、CLI、Pi 命令与上游 parser 回归；部分 SQLite 测试需要系统 `sqlite3`，运行时 Node 22.15+ 可使用内置 SQLite。
@@ -353,8 +353,8 @@ pnpm --filter @geoqiao/pi-usage pack:check
 前端验证与 CI 使用同一个入口，自动创建独立的临时合成报告，不读取个人日志。Playwright 仅为固定版本的开发依赖，不增加扩展运行时依赖：
 
 ```bash
-pnpm --filter @geoqiao/pi-usage exec playwright install --only-shell chromium
-pnpm --filter @geoqiao/pi-usage browser:test
+bun run --cwd packages/pi-usage playwright install --only-shell chromium
+bun run --filter @geoqiao/pi-usage browser:test
 ```
 
 检查桌面、平板与 390px 移动端、四个视图、看板内成本情景、组合筛选、日期快捷范围、下钻、键盘操作、信息对话框焦点、长名称、空状态、未定价、分页与原始 CSV 数值一致性，以及执行统计的覆盖率、直方图与旧数据空状态，并验证零外部请求。运行入口打印本次临时目录，保存合成截图与 `result.json`；失败以非零退出并保存当前页面截图。Linux CI 自动安装所需浏览器系统依赖。这些开发脚本与截图不进入发布包。

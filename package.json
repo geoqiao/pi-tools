@@ -3,15 +3,15 @@
   "version": "0.0.0",
   "private": true,
   "description": "Monorepo for independently published Pi packages.",
-  "packageManager": "pnpm@11.5.0",
+  "packageManager": "bun@1.4.5",
   "scripts": {
-    "test": "pnpm -r --if-present test",
-    "typecheck": "pnpm -r --if-present typecheck",
-    "format": "pnpm -r --if-present format",
-    "lint": "pnpm -r --if-present lint",
-    "check": "pnpm -r --if-present check",
-    "check:ci": "pnpm -r --if-present check:ci",
-    "pack:check": "pnpm -r --if-present pack:check",
+    "test": "bun run --workspaces --if-present test",
+    "typecheck": "bun run --workspaces --if-present typecheck",
+    "format": "bun run --workspaces --if-present format",
+    "lint": "bun run --workspaces --if-present lint",
+    "check": "bun run --workspaces --if-present check",
+    "check:ci": "bun run --workspaces --if-present check:ci",
+    "pack:check": "bun run --workspaces --if-present pack:check",
     "changeset": "changeset",
     "version-packages": "changeset version",
     "release": "changeset publish",
@@ -29,5 +29,15 @@
     "commitizen": {
       "path": "./node_modules/cz-conventional-changelog"
     }
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "trustedDependencies": [],
+  "overrides": {
+    "@earendil-works/pi-agent-core@^0.84.2": "0.84.2",
+    "@earendil-works/pi-ai@^0.84.2": "0.84.2",
+    "@earendil-works/pi-tui@^0.84.2": "0.84.2",
+    "@earendil-works/pi-coding-agent@^0.84.2": "0.84.2"
   }
 }
