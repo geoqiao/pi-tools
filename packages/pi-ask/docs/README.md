@@ -22,8 +22,8 @@ This folder keeps only the documentation needed to understand and maintain the e
 From repo root, run:
 
 ```bash
-pnpm dev
-pnpm dev ../some-target-folder
+bun run dev
+bun run dev ../some-target-folder
 ```
 
 This starts pi in isolated mode, loads only this extension and bundled `ask-user` skill, and uses the optional folder as `--cd` target.

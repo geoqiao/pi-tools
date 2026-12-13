@@ -101,9 +101,9 @@ pi install /absolute/path/to/pi-tools/packages/pi-opencode-free
 ```
 
 ```sh
-pnpm --filter @geoqiao/pi-opencode-free test
-pnpm --filter @geoqiao/pi-opencode-free typecheck
-pnpm --filter @geoqiao/pi-opencode-free pack:check
+bun run --filter @geoqiao/pi-opencode-free test
+bun run --filter @geoqiao/pi-opencode-free typecheck
+bun run --filter @geoqiao/pi-opencode-free pack:check
 ```
 
 Tests use local fixtures, including both native protocol serializers, and make no
@@ -113,9 +113,9 @@ Optional live acceptance uses the installed `pi` (or `PI_BIN`), a disposable
 directory and cache, and several real free-tier generations. Run it explicitly:
 
 ```sh
-pnpm --filter @geoqiao/pi-opencode-free test:live mimo-v2.6-flash-free
-pnpm --filter @geoqiao/pi-opencode-free test:live muse-spark-1.3-contributor-free
-pnpm --filter @geoqiao/pi-opencode-free test:live muse-spark-1.3-contributor-free --no-tools
+bun run --filter @geoqiao/pi-opencode-free test:live mimo-v2.6-flash-free
+bun run --filter @geoqiao/pi-opencode-free test:live muse-spark-1.3-contributor-free
+bun run --filter @geoqiao/pi-opencode-free test:live muse-spark-1.3-contributor-free --no-tools
 ```
 
 It checks RPC discovery/selection, a read and extension-tool/hook round trip,

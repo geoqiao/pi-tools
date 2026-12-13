@@ -7,13 +7,13 @@ Thanks for contributing to the `pi-tools` monorepo.
 Install dependencies:
 
 ```bash
-pnpm install
+bun install
 ```
 
 Run pi-ask locally:
 
 ```bash
-pnpm --filter @geoqiao/pi-ask dev
+bun run --filter @geoqiao/pi-ask dev
 ```
 
 ## Contribution flow: chill mode
@@ -29,16 +29,16 @@ I value contributions and will do my best to credit helpful work with a shout-ou
 Before sharing a change set, please run:
 
 ```bash
-pnpm format
-pnpm typecheck
-pnpm test
-pnpm pack:check
+bun run format
+bun run typecheck
+bun run test
+bun run pack:check
 ```
 
 You can also run the repo-wide check:
 
 ```bash
-pnpm check
+bun run check
 ```
 
 ## Commit messages
@@ -48,7 +48,7 @@ This repo uses conventional commits and Changesets.
 Recommended flow:
 
 ```bash
-pnpm commit
+bun run commit
 ```
 
 Examples:
@@ -59,7 +59,12 @@ Examples:
 
 Conventional commit types matter because releases are generated automatically from commit history.
 
-For a user-facing package change, also run `pnpm changeset` and select only the affected package.
+For a user-facing package change, also run `bun run changeset` and select only the affected package.
+
+Bun installs workspace dependencies and runs scripts. The test scripts run on Node.js, and
+Changesets publishes through npm trusted publishing. Use `bun run pack:check` to preview the npm
+packages. Published manifests must use npm-compatible dependency versions because npm leaves
+`workspace:` ranges as written.
 
 ## Scope of changes
 

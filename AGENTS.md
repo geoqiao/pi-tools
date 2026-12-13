@@ -14,13 +14,13 @@ task explicitly requires it.
 ## Commands
 
 ```bash
-pnpm install
-pnpm test
-pnpm typecheck
-pnpm pack:check
+bun install
+bun run test
+bun run typecheck
+bun run pack:check
 ```
 
-Use `pnpm --filter <package-name> <script>` for focused verification. Update package-local docs for
+Use `bun run --filter <package-name> <script>` for focused verification. Update package-local docs for
 behavior changes and the root README only for workspace-level changes.
 
 ## Releases

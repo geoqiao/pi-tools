@@ -40,7 +40,7 @@
     "check": "ultracite check",
     "check:ci": "biome ci .",
     "fix": "ultracite fix",
-    "pack:check": "pnpm pack --dry-run"
+    "pack:check": "npm pack --dry-run"
   },
   "pi": {
     "extensions": [

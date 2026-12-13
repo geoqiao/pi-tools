@@ -141,19 +141,19 @@ The bundled skill is enabled by default when installed and can be disabled throu
 From the monorepo root:
 
 ```bash
-pnpm --filter @geoqiao/pi-ask dev
-pnpm --filter @geoqiao/pi-ask dev /absolute/path/to/project
+bun run --filter @geoqiao/pi-ask dev
+bun run --filter @geoqiao/pi-ask dev /absolute/path/to/project
 ```
 
 The dev script isolates this extension and its bundled skill using `--no-extensions --no-skills --no-prompt-templates --no-themes --no-context-files`, then changes to the target directory before launching Pi. To load just the extension manually, run `pi -e ./src/index.ts` from this package directory.
 
 ```bash
-pnpm --filter @geoqiao/pi-ask typecheck
-pnpm --filter @geoqiao/pi-ask test
-pnpm --filter @geoqiao/pi-ask pack:check
+bun run --filter @geoqiao/pi-ask typecheck
+bun run --filter @geoqiao/pi-ask test
+bun run --filter @geoqiao/pi-ask pack:check
 ```
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) for workspace setup, formatting, conventional commits, and Changesets. Local hooks are optional and are not installed automatically; run `pnpm exec lefthook install` at the workspace root if wanted. Keep README media in `docs/media/`; these assets are repository-only.
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) for workspace setup, formatting, conventional commits, and Changesets. Local hooks are optional and are not installed automatically; run `bun run lefthook install` at the workspace root if wanted. Keep README media in `docs/media/`; these assets are repository-only.
 
 ## Attribution and contributions
 
