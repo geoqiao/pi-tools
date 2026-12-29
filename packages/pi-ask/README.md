@@ -160,3 +160,5 @@ See [CONTRIBUTING.md](../../CONTRIBUTING.md) for workspace setup, formatting, co
 [MIT](LICENSE). This independently maintained continuation preserves [eko24ive/pi-ask](https://github.com/eko24ive/pi-ask)'s history and attribution. Development and issues live in [geoqiao/pi-tools](https://github.com/geoqiao/pi-tools).
 
 Thanks to [@k0valik](https://github.com/k0valik) for the `/answer` idea. The bundled skill was inspired by [edlsh/pi-ask-user](https://github.com/edlsh/pi-ask-user).
+
+Author & articles: [Geo Qiao](https://geoqiao.me)
