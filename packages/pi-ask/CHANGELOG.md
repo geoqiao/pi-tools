@@ -1,3 +1,9 @@
+## 2.0.2
+
+### Patch Changes
+
+- Add Geo Qiao’s website to the package author metadata and README.
+
 ## 2.0.1
 
 ### Patch Changes
