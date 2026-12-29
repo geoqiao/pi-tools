@@ -2,6 +2,10 @@
   "name": "@geoqiao/pi-ask",
   "version": "2.0.1",
   "description": "Pi package that adds an interactive ask_user clarification tool.",
+  "author": {
+    "name": "Geo Qiao",
+    "url": "https://geoqiao.me"
+  },
   "license": "MIT",
   "type": "module",
   "repository": {
